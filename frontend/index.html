@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mnjenje – istraživanje javnog mnjenja</title>
+<meta name="claude:search" content="Softver za istraživanje javnog mnjenja sa integrisanom bazom podataka. Istraživač pravi upitnik sa Likertovim skalama, merama prepoznavanja i prisećanja brendova, prikuplja odgovore i dobija analizu pouzdanosti, strukturni model putanja, bootstrap indirektne efekte i analizu nužnih uslova (NCA). Izgleda kao profesionalan analitički alat u tamnoj petrolej plavoj sa tirkiznim i toplim narandžastim akcentima.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#pregled" aria-label="Mnjenje – početna">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="16" width="5" height="12" rx="1.5" fill="#8fd3d9"/><rect x="9.5" y="9" width="5" height="19" rx="1.5" fill="#ffffff"/><rect x="17" y="4" width="5" height="24" rx="1.5" fill="#f2b880"/><circle cx="26" cy="7" r="3" fill="#ffffff"/></svg>
+      Mnjenje
+    </a>
+    <div class="studysel">
+      <label for="studySelect" class="badge">Istraživanje</label>
+      <select id="studySelect" aria-label="Izaberite istraživanje"></select>
+    </div>
+    <span class="badge" id="storeBadge">Povezivanje…</span>
+  </div>
+</header>
+<nav class="tabs" aria-label="Glavna navigacija">
+  <div class="wrap">
+    <a href="#pregled" data-view="pregled">Pregled</a>
+    <a href="#upitnik" data-view="upitnik">Upitnik</a>
+    <a href="#odgovori" data-view="odgovori">Odgovori</a>
+    <a href="#analiza" data-view="analiza">Analiza</a>
+    <a href="#izvoz" data-view="izvoz">Izvoz</a>
+    <a href="#istrazivanja" data-view="istrazivanja">Sva istraživanja</a>
+  </div>
+</nav>
+<main class="wrap" id="app">
+  <p class="mute">Učitavanje aplikacije…</p>
+</main>
+<dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
+<script src="js/stats.js"></script>
+<script src="js/model.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
