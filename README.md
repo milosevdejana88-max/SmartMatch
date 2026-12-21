@@ -87,7 +87,7 @@ $env:MNJENJE_ADMIN_PASSWORD="izaberite-lozinku"; uvicorn main:app --port 8000
 
 ```bash
 docker build -t mnjenje .
-docker run -d -p 80:8000 -e MNJENJE_ADMIN_PASSWORD="lozinka" -v mnjenje-data:/data mnjenje
+docker run -d -p 80:8000 -e MNJENJE_ADMIN_PASSWORD="lozinka" -v mnjenje-data:/data mnjenje   # -v čuva bazu između pokretanja
 ```
 
 ### Render.com, Railway, Fly.io i slični servisi
