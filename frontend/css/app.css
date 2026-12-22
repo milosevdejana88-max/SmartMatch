@@ -1,5 +1,5 @@
 :root{color-scheme:light dark;
-  --bg:light-dark(#f6f8f9,#0f1719);--band:light-dark(#e9eef0,#18232a);--card:light-dark(#ffffff,#152026);
+  --bg:light-dark(#f6f8f9,#0f1719);--band:light-dark(#e9eef0,#18232a);--card:light-dark(#ffffff,#152127);
   --ink:light-dark(#14212a,#e8eef1);--mute:light-dark(#5b6b74,#9fb0b8);--line:light-dark(#dbe3e7,#26343c);
   --teal:light-dark(#0f6e78,#4fb5bf);--claret:light-dark(#b4463a,#e88a78);--tealsoft:light-dark(#e1f0f1,#143a3e);
   --claretsoft:light-dark(#f6e3df,#3e2420);--ok:light-dark(#0f6e78,#4fb5bf);--warn:light-dark(#a35a00,#f0b45c)}
