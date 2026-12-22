@@ -163,9 +163,9 @@
       kpis.push({ v: n ? num(S.mean(rcl)) + " / " + st.awareness.recall.length : "–", l: "prosečno potpomognuto prisećanje", acc: 1 });
       kpis.push({ v: n ? pct(rcl.filter(v => v > 0).length / n) : "–", l: "se seća bar jednog sponzora" });
     }
-    // po danima
-    const byDay = {}; state.responses.forEach(r => { const d = new Date(r.createdAt); const k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); byDay[k] = (byDay[k] || 0) + 1; });
-    const days = Object.keys(byDay).sort().slice(-14).map(k => ({ l: k.slice(8) + "." + k.slice(5, 7) + ".", v: byDay[k] }));
+    // trajanje popunjavanja
+    const durs = state.responses.map(r => Number(r.durationSec)).filter(v => v > 0);
+    const durB = [["do 5 min", 0, 300], ["5–8 min", 300, 480], ["8–10 min", 480, 600], ["preko 10 min", 600, Infinity]].map(([l, a, b]) => ({ l, v: durs.length ? durs.filter(v => v >= a && v < b).length / durs.length : 0 }));
     const demoCards = st.demographics.slice(0, 3).map(d => {
       const cnt = d.options.map(o => ({ l: o, v: state.responses.filter(r => r.demo && r.demo[d.id] === o).length }));
       return `<div class="card"><h3>${esc(d.label)}</h3>${n ? bars(cnt.map(c => ({ l: c.l, v: c.v / n })), { max: 1, fmt: pct }) : `<p class="mute">Još nema odgovora.</p>`}</div>`;
@@ -182,7 +182,7 @@
       <h1 style="max-width:30ch">${esc(finding)}</h1>
       <div class="grid g3" style="margin-top:22px">${kpis.map(k => `<div class="kpi ${k.acc ? "acc" : ""}"><b>${esc(k.v)}</b><span>${esc(k.l)}</span></div>`).join("")}</div></section>
       <div class="grid g2">
-        <div class="card"><h3>Odgovori po danima</h3>${days.length ? bars(days) : `<p class="mute">Još nema odgovora. Podelite link ka upitniku iz kartice Upitnik.</p>`}</div>
+        <div class="card"><h3>Trajanje popunjavanja</h3>${durs.length ? bars(durB, { max: 1, fmt: pct }) : `<p class="mute">Još nema odgovora. Podelite link ka upitniku iz kartice Upitnik.</p>`}</div>
         ${tp.length ? `<div class="card"><h3>Gde su ispitanici videli logotipe</h3>${bars(tp, { max: 1, fmt: pct })}</div>` : ""}
         ${brandCard}${demoCards}
       </div>`;
@@ -288,8 +288,8 @@
     app.innerHTML = `<section class="band"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>Odgovori</h1>
       <p class="mute">${state.responses.length} odgovora u bazi${synth ? `, od toga ${synth} sintetičkih (demo)` : ""}. Skorovi konstrukata su proseci stavki.</p></div>
       <div class="row"><label class="btn" for="csvIn">Uvezi CSV</label><input type="file" id="csvIn" accept=".csv,text/csv" hidden><button id="tplCsv">Prazan CSV šablon</button><button class="sec" id="expCsv">Izvezi CSV</button></div></div></section>
-      ${state.responses.length ? `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Vreme</th>${dem.map(d => `<th>${esc(d.label)}</th>`).join("")}${cols.map(c => `<th class="num" title="${esc(c.name)}">${esc(c.code)}</th>`).join("")}<th></th></tr></thead><tbody>
-      ${rows.map(({ r, s }) => `<tr><td>${esc(new Date(r.createdAt).toLocaleString("sr-RS"))}${r.synthetic ? ` <span class="pill n">demo</span>` : ""}</td>${dem.map(d => `<td>${esc((r.demo || {})[d.id] || "")}</td>`).join("")}${cols.map(c => `<td class="num">${esc(s[c.code] === null || s[c.code] === undefined ? "–" : (Number.isInteger(s[c.code]) ? s[c.code] : num(s[c.code])))}</td>`).join("")}<td>${r.synthetic ? "" : `<button class="ghost danger" data-rdel="${esc(r.id)}">Obriši</button>`}</td></tr>`).join("")}
+      ${state.responses.length ? `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th class="num">Br.</th>${dem.map(d => `<th>${esc(d.label)}</th>`).join("")}${cols.map(c => `<th class="num" title="${esc(c.name)}">${esc(c.code)}</th>`).join("")}<th></th></tr></thead><tbody>
+      ${rows.map(({ r, s }, i) => `<tr><td class="num">${i + 1}${r.synthetic ? ` <span class="pill n">demo</span>` : ""}</td>${dem.map(d => `<td>${esc((r.demo || {})[d.id] || "")}</td>`).join("")}${cols.map(c => `<td class="num">${esc(s[c.code] === null || s[c.code] === undefined ? "–" : (Number.isInteger(s[c.code]) ? s[c.code] : num(s[c.code])))}</td>`).join("")}<td>${r.synthetic ? "" : `<button class="ghost danger" data-rdel="${esc(r.id)}">Obriši</button>`}</td></tr>`).join("")}
       </tbody></table></div>
       <div class="row" style="justify-content:space-between;margin-top:12px"><span class="mute">Strana ${state.page + 1} od ${pages}</span><div class="row"><button id="pgPrev" ${state.page === 0 ? "disabled" : ""}>Prethodna</button><button id="pgNext" ${state.page >= pages - 1 ? "disabled" : ""}>Sledeća</button></div></div>`
       : `<div class="card"><h3>Još nema odgovora</h3><p>Podelite link iz kartice Upitnik, popunite upitnik sami da proverite tok, ili uvezite postojeće podatke iz CSV fajla (npr. iz Google Forms, prilagođene šablonu).</p></div>`}`;
@@ -306,8 +306,8 @@
   function toCsv(st, list) {
     const vars = M.modelVariables(st).map(v => v.code), items = []; st.constructs.forEach(c => c.items.forEach((_, i) => items.push(c.code + "_" + (i + 1))));
     const aw = st.awareness && st.awareness.enabled;
-    const head = ["id", "createdAt", "synthetic", "durationSec"].concat(st.demographics.map(d => "demo_" + d.id), items, aw ? st.awareness.recall.map((_, i) => "recall_" + (i + 1)) : [], aw ? ["recognition"] : [], st.touchpoints.length ? ["touchpoints"] : [], vars.map(v => "score_" + v));
-    const rows = list.map(r => { const s = M.scoreResponse(st, r); return [r.id, r.createdAt, r.synthetic ? 1 : 0, r.durationSec || ""].concat(st.demographics.map(d => (r.demo || {})[d.id] || ""), items.map(k => (r.items || {})[k] || ""), aw ? st.awareness.recall.map((_, i) => (r.recall || [])[i] || "") : [], aw ? [(r.recognition || []).map(i => st.awareness.recognition[i] ? st.awareness.recognition[i].name : "").join("|")] : [], st.touchpoints.length ? [(r.touchpoints || []).map(i => st.touchpoints[i]).join("|")] : [], vars.map(v => s[v] === null || s[v] === undefined ? "" : (Number.isInteger(s[v]) ? s[v] : s[v].toFixed(4)))); });
+    const head = ["id", "synthetic", "durationSec"].concat(st.demographics.map(d => "demo_" + d.id), items, aw ? st.awareness.recall.map((_, i) => "recall_" + (i + 1)) : [], aw ? ["recognition"] : [], st.touchpoints.length ? ["touchpoints"] : [], vars.map(v => "score_" + v));
+    const rows = list.map(r => { const s = M.scoreResponse(st, r); return [r.id, r.synthetic ? 1 : 0, r.durationSec || ""].concat(st.demographics.map(d => (r.demo || {})[d.id] || ""), items.map(k => (r.items || {})[k] || ""), aw ? st.awareness.recall.map((_, i) => (r.recall || [])[i] || "") : [], aw ? [(r.recognition || []).map(i => st.awareness.recognition[i] ? st.awareness.recognition[i].name : "").join("|")] : [], st.touchpoints.length ? [(r.touchpoints || []).map(i => st.touchpoints[i]).join("|")] : [], vars.map(v => s[v] === null || s[v] === undefined ? "" : (Number.isInteger(s[v]) ? s[v] : s[v].toFixed(4)))); });
     return "\ufeff" + [head].concat(rows).map(r => r.map(csvCell).join(",")).join("\n");
   }
   function parseCsv(text) {
@@ -550,7 +550,7 @@ ${nca}
       <div class="section"><div class="row" style="justify-content:space-between"><h2>R skripta: lavaan CB-SEM + NCA</h2><div class="row"><button class="sec" id="xRcopy">Kopiraj</button><button id="xR">Preuzmi .R</button></div></div>
       <pre class="card" style="font-size:13px;line-height:1.5;white-space:pre"><code>${esc(r)}</code></pre></div>`;
     $("#xCsv").onclick = () => download(fileBase() + "-podaci.csv", toCsv(st, state.responses), "text/csv");
-    $("#xJson").onclick = () => download(fileBase() + "-upitnik.json", JSON.stringify(st, null, 2), "application/json");
+    $("#xJson").onclick = () => download(fileBase() + "-upitnik.json", JSON.stringify({ ...st, createdAt: undefined, updatedAt: undefined }, null, 2), "application/json");
     $("#xR").onclick = () => download(fileBase() + "-analiza.R", r, "text/plain"); $("#xRcopy").onclick = () => copy(r);
     $("#jsonIn").onchange = async e => { try { const s = JSON.parse(await e.target.files[0].text()); if (!s.constructs) throw new Error("Fajl nije definicija upitnika."); s.id = M.uid("st-"); s.createdAt = new Date().toISOString(); s.demo = false; await state.store.saveStudy(s); state.studies = await state.store.listStudies(); await selectStudy(s.id); fillSelect(); toast("Upitnik je uvezen kao novo istraživanje."); location.hash = "#upitnik"; } catch (err) { toast("Uvoz nije uspeo: " + err.message); } };
     if (state.analysis) $("#xRep").onclick = () => download(fileBase() + "-izvestaj.csv", reportCsv(state.analysis), "text/csv");
@@ -571,7 +571,7 @@ ${nca}
   function viewIstrazivanja() {
     app.innerHTML = `<section class="band"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>Sva istraživanja</h1><p class="mute">Svako istraživanje ima svoj upitnik, link i bazu odgovora.</p></div>
       <div class="row"><button class="pri" id="nTpl">Iz šablona modela</button><button id="nBlank">Prazno</button><button class="sec" id="nDemo">Demo (650 odgovora)</button></div></div></section>
-      ${state.studies.length ? `<div class="grid g3">${state.studies.map(s => `<div class="card"><p class="mute" style="margin-bottom:4px">${esc(new Date(s.createdAt).toLocaleDateString("sr-RS"))} · ${s.status === "open" ? "otvoren" : "zatvoren"}${s.demo ? " · demo" : ""}</p><h3>${esc(s.name)}</h3><p class="mute">${esc((s.constructs || []).length)} konstrukata · ${esc((s.paths || []).length)} hipoteza</p>
+      ${state.studies.length ? `<div class="grid g3">${state.studies.map(s => `<div class="card"><p class="mute" style="margin-bottom:4px">${s.status === "open" ? "otvoren" : "zatvoren"}${s.demo ? " · demo" : ""}</p><h3>${esc(s.name)}</h3><p class="mute">${esc((s.constructs || []).length)} konstrukata · ${esc((s.paths || []).length)} hipoteza</p>
         <div class="row"><button class="sec" data-open="${esc(s.id)}">Otvori</button><button data-dup="${esc(s.id)}">Kopiraj</button><button class="ghost danger" data-sdel="${esc(s.id)}">Obriši</button></div></div>`).join("")}</div>` : viewEmptyInline()}`;
     $("#nTpl").onclick = () => createStudy("template"); $("#nBlank").onclick = () => createStudy("blank"); $("#nDemo").onclick = () => createStudy("demo");
     $$("[data-open]").forEach(b => b.onclick = async () => { await selectStudy(b.dataset.open); fillSelect(); location.hash = "#pregled"; });
