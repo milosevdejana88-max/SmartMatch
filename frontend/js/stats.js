@@ -263,12 +263,29 @@
     };
   }
 
+
+  // ---------- poređenje grupa ----------
+  function normCdf(z) { // standardna normalna raspodela (erf, Abramowitz-Stegun 7.1.26)
+    const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+    const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return z >= 0 ? 0.5 * (1 + e) : 0.5 * (1 - e);
+  }
+  function welch(a, b) { // Velčov t-test za razliku aritmetičkih sredina
+    const va = variance(a) / a.length, vb = variance(b) / b.length, se = Math.sqrt(va + vb), diff = mean(a) - mean(b);
+    const t = se > 0 ? diff / se : 0, df = (va + vb) ** 2 / ((va * va) / (a.length - 1) + (vb * vb) / (b.length - 1));
+    return { diff, t, df, p: se > 0 ? tTestP(t, df) : 1 };
+  }
+  function coefDiff(b1, se1, b2, se2) { // z-test razlike koeficijenata iz dve nezavisne grupe
+    const se = Math.sqrt(se1 * se1 + se2 * se2), z = se > 0 ? (b1 - b2) / se : 0;
+    return { z, p: 2 * (1 - normCdf(Math.abs(z))) };
+  }
+
   // ---------- deskriptiva ----------
   function describe(a) {
     const s = a.slice().sort((x, y) => x - y), q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
     return { n: a.length, mean: mean(a), sd: sd(a), min: s[0], max: s[s.length - 1], median: q(0.5) };
   }
 
-  const Stats = { mean, variance, sd, corr, zscore, rng, tTestP, ibeta, solve, invert, ols, cronbachAlpha, firstComponentLoadings, reliability, fitPathModel, enumeratePaths, indirectFromCoefs, indirectViaMediator, bootstrapIndirect, ceFdhCeiling, ceFdhD, crFdh, nca, ncaPermutationP, describe, correlationMatrix };
+  const Stats = { mean, variance, sd, corr, zscore, rng, tTestP, ibeta, solve, invert, ols, cronbachAlpha, firstComponentLoadings, reliability, fitPathModel, enumeratePaths, indirectFromCoefs, indirectViaMediator, bootstrapIndirect, ceFdhCeiling, ceFdhD, crFdh, nca, ncaPermutationP, describe, correlationMatrix, normCdf, welch, coefDiff };
   if (typeof module !== "undefined" && module.exports) module.exports = Stats; else root.Stats = Stats;
 })(typeof window !== "undefined" ? window : globalThis);

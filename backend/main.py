@@ -165,6 +165,11 @@ def put_study(sid: str, study: dict[str, Any]):
     validate_study(study)
     study.setdefault("createdAt", now_iso())
     with db() as con:
+        old = con.execute("SELECT data FROM studies WHERE id = ?", (sid,)).fetchone()
+        if old and "share" not in study:  # link za klijenta menja se samo preko /share
+            prev = json.loads(old["data"]).get("share")
+            if prev:
+                study["share"] = prev
         con.execute(
             "INSERT INTO studies(id, data, created_at, updated_at) VALUES(?,?,?,?) "
             "ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
@@ -217,6 +222,7 @@ def bulk_insert(sid: str, body: Bulk):
 
 # ---------------- javni deo (ispitanici) ----------------
 PUBLIC_FIELDS = ("id", "name", "intro", "thanks", "status", "scale", "demographics", "constructs", "touchpoints")
+QUALITY_FIELDS = ("attention",)
 
 
 @app.get("/api/public/studies/{sid}")
@@ -227,6 +233,8 @@ def public_study(sid: str):
         raise HTTPException(404, "Upitnik ne postoji.")
     s = json.loads(r["data"])
     out = {k: s.get(k) for k in PUBLIC_FIELDS}
+    q = s.get("quality") or {}
+    out["quality"] = {k: bool(q.get(k)) for k in QUALITY_FIELDS}
     aw = s.get("awareness") or {}
     # Tačni odgovori za prisećanje i oznake sponzora se NE šalju ispitanicima.
     out["awareness"] = {
@@ -277,6 +285,9 @@ async def submit(sid: str, request: Request):
         "touchpoints": _clean_int_list(body.get("touchpoints"), len(s.get("touchpoints", []))),
         "durationSec": int(body.get("durationSec") or 0) if str(body.get("durationSec") or "0").isdigit() else None,
     }
+    attn = body.get("attn")
+    if (s.get("quality") or {}).get("attention") and isinstance(attn, (int, float)) and 1 <= int(attn) <= pts:
+        resp["attn"] = int(attn)
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "")
     ip_hash = hashlib.sha256((SECRET + ip.split(",")[0].strip()).encode()).hexdigest()[:16]
     with db() as con:
@@ -287,10 +298,66 @@ async def submit(sid: str, request: Request):
     return {"id": resp["id"]}
 
 
+# ---------------- link za klijenta (samo pregled) ----------------
+def _load_study(sid: str) -> dict:
+    with db() as con:
+        r = con.execute("SELECT data FROM studies WHERE id = ?", (sid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Istraživanje ne postoji.")
+    return json.loads(r["data"])
+
+
+def _save_study(s: dict) -> None:
+    with db() as con:
+        con.execute("UPDATE studies SET data = ?, updated_at = ? WHERE id = ?", (json.dumps(s, ensure_ascii=False), now_iso(), s["id"]))
+
+
+@app.post("/api/studies/{sid}/share", dependencies=[Depends(require_admin)])
+def create_share(sid: str):
+    s = _load_study(sid)
+    token = (s.get("share") or {}).get("token") or secrets.token_urlsafe(12)
+    s["share"] = {"token": token}
+    _save_study(s)
+    return {"token": token}
+
+
+@app.delete("/api/studies/{sid}/share", status_code=204, dependencies=[Depends(require_admin)])
+def revoke_share(sid: str):
+    s = _load_study(sid)
+    s.pop("share", None)
+    _save_study(s)
+
+
+CLIENT_HIDDEN = ("share", "createdAt", "updatedAt", "description")
+
+
+@app.get("/api/client/{token}")
+def client_view(token: str):
+    if len(token) < 10:
+        raise HTTPException(404, "Link nije važeći.")
+    with db() as con:
+        r = con.execute("SELECT id, data FROM studies WHERE json_extract(data, '$.share.token') = ?", (token,)).fetchone()
+        if not r:
+            raise HTTPException(404, "Link nije važeći ili je ukinut.")
+        rows = con.execute("SELECT data FROM responses WHERE study_id = ? ORDER BY created_at", (r["id"],)).fetchall()
+    s = {k: v for k, v in json.loads(r["data"]).items() if k not in CLIENT_HIDDEN}
+    responses = []
+    for row in rows:
+        d = json.loads(row["data"])
+        d.pop("createdAt", None)
+        responses.append(d)
+    return {"study": s, "responses": responses}
+
+
 # ---------------- frontend ----------------
 @app.get("/s/{sid}")
 def survey_link(sid: str):
     return RedirectResponse(url=f"/#anketa-{sid}")
+
+
+@app.get("/k/{token}")
+def client_link(token: str):
+    return RedirectResponse(url=f"/#klijent-{token}")
 
 
 @app.exception_handler(404)

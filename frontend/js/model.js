@@ -14,6 +14,7 @@
       name: "Efikasnost sponzorstva – Tribalion OCR",
       description: "Model: uključenost, izloženost, uticaj influensera i prisustvo sponzora na društvenim mrežama → prepoznavanje i potpomognuto prisećanje → stav prema sponzorima → namera kupovine.",
       status: "open",
+      quality: { minSec: 120, attention: true, exclude: true },
       createdAt: new Date().toISOString(),
       intro: "Hvala što učestvujete u istraživanju o sponzorima Tribalion OCR trke. Upitnik je anoniman i traje oko 8 minuta. Ne postoje tačni ni pogrešni odgovori, a podaci se analiziraju isključivo zbirno.",
       thanks: "Hvala na učešću! Vaši odgovori su sačuvani.",
@@ -101,7 +102,7 @@
 
   function blankStudy() {
     return {
-      id: uid("st-"), name: "Novo istraživanje", description: "", status: "open", createdAt: new Date().toISOString(),
+      id: uid("st-"), name: "Novo istraživanje", description: "", status: "open", createdAt: new Date().toISOString(), quality: { minSec: 90, attention: false, exclude: true },
       intro: "Hvala što učestvujete u istraživanju. Upitnik je anoniman i podaci se analiziraju zbirno.",
       thanks: "Hvala na učešću!",
       scale: { points: 5, labels: ["Uopšte se ne slažem", "Ne slažem se", "Niti se slažem niti se ne slažem", "Slažem se", "Potpuno se slažem"] },
@@ -169,9 +170,34 @@
     return { data, itemCols, n: used, excluded: responses.length - used };
   }
 
+  // ---------- kontrola kvaliteta odgovora ----------
+  const ATTN_VALUE = 2, ATTN_TEXT = "Kontrolno pitanje: za ovu tvrdnju označite odgovor 2.";
+  function qualityCfg(study) {
+    const q = (study && study.quality) || {};
+    return { minSec: Number(q.minSec) > 0 ? Number(q.minSec) : 120, attention: !!q.attention, exclude: q.exclude !== false };
+  }
+  // Oznake: "brzo" (prebrzo popunjavanje), "isto" (isti odgovor na svim tvrdnjama), "paznja" (pogrešan odgovor na kontrolno pitanje)
+  function qualityFlags(study, r) {
+    const cfg = qualityCfg(study), f = [];
+    if (r.durationSec && r.durationSec < cfg.minSec) f.push("brzo");
+    const vals = Object.values(r.items || {}).map(Number).filter(v => v >= 1);
+    if (vals.length >= 6 && vals.every(v => v === vals[0])) f.push("isto");
+    if (cfg.attention && r.attn !== undefined && r.attn !== null && r.attn !== "" && Number(r.attn) !== ATTN_VALUE) f.push("paznja");
+    return f;
+  }
+  function qualitySplit(study, responses) {
+    const cfg = qualityCfg(study), kept = [], flagged = [], counts = { brzo: 0, isto: 0, paznja: 0 };
+    for (const r of responses) {
+      const f = qualityFlags(study, r); f.forEach(k => counts[k]++);
+      if (f.length) flagged.push(r);
+      if (!(f.length && cfg.exclude)) kept.push(r);
+    }
+    return { cfg, kept, flagged, counts, excluded: responses.length - kept.length };
+  }
+
   // ---------- demo podaci (sintetički, za isprobavanje) ----------
   function demoResponses(study, n, seed) {
-    const rand = Stats.rng(seed || 4242);
+    const rand = Stats.rng(seed || 4242), qrand = Stats.rng((seed || 4242) + 17);
     const gauss = () => { let u = 0, v = 0; while (!u) u = rand(); while (!v) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const pick = (arr, w) => { if (!w) return arr[Math.floor(rand() * arr.length)]; let r = rand() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < arr.length; i++) { r -= w[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
     const likert = v => Math.max(1, Math.min(study.scale.points, Math.round(v)));
@@ -204,11 +230,16 @@
       }
       const tpP = [0.85, 0.82, 0.63, 0.34, 0.79];
       (study.touchpoints || []).forEach((_, i) => { if (rand() < (tpP[i] !== undefined ? tpP[i] : 0.6) * (0.8 + 0.08 * (exp - 3.7))) r.touchpoints.push(i); });
+      // mali broj nepouzdanih ispitanika, iz posebnog generatora (ne menja ostale podatke)
+      const u = qrand();
+      if (u < 0.03) r.durationSec = Math.round(45 + 60 * qrand());
+      else if (u < 0.055) { const v = qrand() < 0.5 ? 5 : 4; Object.keys(r.items).forEach(k => r.items[k] = Math.min(v, study.scale.points)); r.attn = v; }
+      if (study.quality && study.quality.attention && r.attn === undefined) r.attn = qrand() < 0.96 ? ATTN_VALUE : [1, 3, 4, 5][Math.floor(qrand() * 4)];
       out.push(r);
     }
     return out;
   }
 
-  const Model = { uid, sponsorshipTemplate, blankStudy, norm, levenshtein, recallMatch, scoreResponse, modelVariables, varName, buildDataset, demoResponses };
+  const Model = { uid, sponsorshipTemplate, blankStudy, norm, levenshtein, recallMatch, scoreResponse, modelVariables, varName, buildDataset, demoResponses, qualityCfg, qualityFlags, qualitySplit, ATTN_VALUE, ATTN_TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = Model; else root.Model = Model;
 })(typeof window !== "undefined" ? window : globalThis);

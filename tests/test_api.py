@@ -73,3 +73,30 @@ def test_delete_study_cascades():
     h = auth()
     assert c.delete("/api/studies/st-test", headers=h).status_code == 204
     assert c.get("/api/studies/st-test/responses", headers=h).json() == []
+
+def test_attention_check_stored_only_when_enabled():
+    h = auth()
+    st = dict(STUDY, id="st-attn", quality={"attention": True, "minSec": 60})
+    c.put("/api/studies/st-attn", json=st, headers=h)
+    assert c.get("/api/public/studies/st-attn").json()["quality"] == {"attention": True}
+    c.post("/api/public/studies/st-attn/responses", json={"items": {"A_1": 2, "A_2": 2}, "attn": 3})
+    c.post("/api/public/studies/st-attn/responses", json={"items": {"A_1": 2, "A_2": 2}, "attn": 99})
+    got = c.get("/api/studies/st-attn/responses", headers=h).json()
+    assert sorted(str(r.get("attn")) for r in got) == ["3", "None"]
+
+def test_client_link():
+    h = auth()
+    c.put("/api/studies/st-cl", json=dict(STUDY, id="st-cl", description="interno"), headers=h)
+    c.post("/api/public/studies/st-cl/responses", json={"items": {"A_1": 4, "A_2": 5}})
+    assert c.post("/api/studies/st-cl/share").status_code == 401          # samo istraživač pravi link
+    tok = c.post("/api/studies/st-cl/share", headers=h).json()["token"]
+    assert c.post("/api/studies/st-cl/share", headers=h).json()["token"] == tok   # isti link pri ponovnom pozivu
+    v = c.get(f"/api/client/{tok}").json()
+    assert v["study"]["id"] == "st-cl" and "share" not in v["study"] and "description" not in v["study"]
+    assert len(v["responses"]) == 1 and "createdAt" not in v["responses"][0]
+    c.put("/api/studies/st-cl", json=dict(STUDY, id="st-cl"), headers=h)       # čuvanje upitnika ne briše link
+    assert c.get(f"/api/client/{tok}").status_code == 200
+    assert c.get("/k/" + tok, follow_redirects=False).headers["location"] == f"/#klijent-{tok}"
+    assert c.delete("/api/studies/st-cl/share", headers=h).status_code == 204
+    assert c.get(f"/api/client/{tok}").status_code == 404
+    assert c.get("/api/client/nepostojeci-token").status_code == 404

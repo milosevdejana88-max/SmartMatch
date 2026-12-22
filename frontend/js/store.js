@@ -16,7 +16,7 @@
 
   // ---------------- REST (sopstveni server) ----------------
   class RestStore {
-    constructor(base) { this.base = base || ""; this.kind = "server"; this.label = "Server baza (SQLite)"; this.canPublicSurvey = true; }
+    constructor(base) { this.base = base || ""; this.kind = "server"; this.label = "Server baza (SQLite)"; this.canPublicSurvey = true; this.canShare = true; }
     token() { try { return localStorage.getItem("mnjenje_token") || ""; } catch (e) { return ""; } }
     setToken(t) { try { localStorage.setItem("mnjenje_token", t); } catch (e) {} }
     async req(method, path, body, auth) {
@@ -39,6 +39,11 @@
     getPublicStudy(id) { return this.req("GET", "/api/public/studies/" + encodeURIComponent(id), null, false); }
     submitResponse(studyId, r) { return this.req("POST", "/api/public/studies/" + encodeURIComponent(studyId) + "/responses", r, false); }
     surveyUrl(id) { return location.origin + "/s/" + encodeURIComponent(id); }
+    // link za klijenta (samo pregled)
+    createShare(id) { return this.req("POST", "/api/studies/" + encodeURIComponent(id) + "/share"); }
+    revokeShare(id) { return this.req("DELETE", "/api/studies/" + encodeURIComponent(id) + "/share"); }
+    async getClientView(token) { const v = await this.req("GET", "/api/client/" + encodeURIComponent(token), null, false); v.responses = withDemo(v.study, v.responses); return v; }
+    clientUrl(token) { return location.origin + "/k/" + encodeURIComponent(token); }
   }
 
   // ---------------- baza artefakta u Claude-u ----------------

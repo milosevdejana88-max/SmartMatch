@@ -13,8 +13,8 @@
   const pct = v => isNaN(v) ? "–" : (v * 100).toFixed(1).replace(".", ",") + "%";
   const app = $("#app");
   const lc = t => { t = String(t || ""); return /^[A-ZČĆŽŠĐ][a-zčćžšđ]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
-  const VIEWS = ["pregled", "upitnik", "odgovori", "analiza", "izvoz", "istrazivanja"];
-  const state = { store: null, studies: [], study: null, responses: [], analysis: null, view: "pregled", draft: null, page: 0, settings: { B: 1000, perms: 5000 } };
+  const VIEWS = ["pregled", "upitnik", "odgovori", "analiza", "izvestaj", "izvoz", "istrazivanja"];
+  const state = { store: null, studies: [], study: null, responses: [], analysis: null, view: "pregled", draft: null, page: 0, settings: { B: 1000, perms: 5000 }, client: false, groupBy: null };
 
   // ---------- obaveštenja, dijalozi, preuzimanje ----------
   function toast(msg) { $$(".toast").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
@@ -55,8 +55,9 @@
   }
   async function route() {
     const h = location.hash.replace(/^#\/?/, "");
+    if (h.startsWith("klijent-")) return renderClient(h.slice(8));
     if (h.startsWith("anketa-")) return renderSurvey(h.slice(7));
-    document.body.classList.remove("survey");
+    document.body.classList.remove("survey", "client"); if (state.client) { state.client = false; state.study = null; state.studies = []; state.analysis = null; }
     state.view = VIEWS.includes(h) ? h : "pregled";
     $$("nav.tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view === state.view ? "page" : "false"));
     if (!(await state.store.checkAuth())) return renderLogin();
@@ -91,7 +92,7 @@
     });
   }
   function render() {
-    const fn = { pregled: viewPregled, upitnik: viewUpitnik, odgovori: viewOdgovori, analiza: viewAnaliza, izvoz: viewIzvoz, istrazivanja: viewIstrazivanja }[state.view];
+    const fn = { pregled: viewPregled, upitnik: viewUpitnik, odgovori: viewOdgovori, analiza: viewAnaliza, izvestaj: viewIzvestaj, izvoz: viewIzvoz, istrazivanja: viewIstrazivanja }[state.view];
     if (!state.study && state.view !== "istrazivanja") return viewEmpty();
     app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(render._t); render._t = setTimeout(() => app.classList.remove("enter"), 1600);
     fn(); window.scrollTo(0, 0); countUp();
@@ -143,12 +144,20 @@
 
   // ---------- PREGLED ----------
   function scored() { return state.responses.map(r => ({ r, s: M.scoreResponse(state.study, r) })); }
+  function qsplit() { return M.qualitySplit(state.study, state.responses); }
+  function cleanResponses() { return qsplit().kept; }
+  function qrSvg(text, size) {
+    if (!window.qrcode) return "";
+    const q = window.qrcode(0, "M"); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace("<svg ", `<svg width="${size}" height="${size}" role="img" aria-label="QR kod" `);
+  }
+  const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
   function bars(items, opts) {
     opts = opts || {}; const max = opts.max || Math.max(1, ...items.map(i => i.v));
     return `<div class="bars">${items.map(i => `<div class="bar ${i.c ? "c" : ""}"><span title="${esc(i.l)}">${esc(i.l)}</span><span class="t"><i style="width:${Math.max(0, Math.min(100, i.v / max * 100))}%"></i></span><span class="v">${esc(opts.fmt ? opts.fmt(i.v) : i.v)}</span></div>`).join("")}</div>`;
   }
   function viewPregled() {
-    const st = state.study, sc = scored(), ds = M.buildDataset(st, state.responses), n = state.responses.length;
+    const st = state.study, sc = scored(), ds = M.buildDataset(st, cleanResponses()), n = state.responses.length;
     const aw = st.awareness && st.awareness.enabled, nSp = aw ? st.awareness.recognition.filter(b => b.sponsor).length : 0;
     const avgDur = S.mean(state.responses.map(r => r.durationSec || 0).filter(Boolean)) / 60;
     let finding = "Prikupite prve odgovore da biste videli nalaze.";
@@ -156,7 +165,7 @@
       const fit = S.fitPathModel(ds.data, st.paths), sig = fit.coefs.filter(c => c.p < 0.05).sort((a, b) => Math.abs(b.beta) - Math.abs(a.beta));
       if (sig.length) finding = `${M.varName(st, sig[0].from)} najjače je povezan sa ishodom „${M.varName(st, sig[0].to)}“ (β = ${num(sig[0].beta)})`;
     }
-    const kpis = [{ v: n, l: "ukupno odgovora" }, { v: ds.n, l: "potpunih, ulazi u analizu" }, { v: isNaN(avgDur) ? "–" : num(avgDur), l: "min prosečno trajanje" }];
+    const kpis = [{ v: n, l: "ukupno odgovora" }, { v: ds.n, l: "ulazi u analizu posle kontrole kvaliteta" }, { v: isNaN(avgDur) ? "–" : num(avgDur), l: "min prosečno trajanje" }];
     if (aw) {
       const rec = sc.map(x => x.s.REC), rcl = sc.map(x => x.s.RCL);
       kpis.push({ v: n ? num(S.mean(rec)) + " / " + nSp : "–", l: "prosečno prepoznatih sponzora", acc: 1 });
@@ -194,11 +203,13 @@
     const d = draft(), vars = M.modelVariables(d), link = state.store.surveyUrl(d.id), hasResp = state.responses.some(r => !r.synthetic);
     const recallTxt = d.awareness.recall.map(q => q.cue + " = " + q.answers.join(" | ")).join("\n");
     const spTxt = d.awareness.recognition.filter(b => b.sponsor).map(b => b.name).join("\n"), diTxt = d.awareness.recognition.filter(b => !b.sponsor).map(b => b.name).join("\n");
-    const demTxt = d.demographics.map(x => x.label + ": " + x.options.join("; ")).join("\n");
+    const demTxt = d.demographics.map(x => x.label + ": " + x.options.join("; ")).join("\n"), qc = M.qualityCfg(d);
     app.innerHTML = `<section class="band"><div class="row" style="justify-content:space-between;align-items:flex-end">
         <div><h1>Upitnik</h1><p class="mute" style="max-width:62ch">Definišite pitanja, mere svesti o brendovima i hipoteze modela. Ispitanici vide pitanja redom: demografija → prediktori → prisećanje → prepoznavanje → dodirne tačke → ishodi.</p></div>
         <div class="row"><button id="openSv">Pogledaj kao ispitanik</button><button class="pri" id="saveSt">Sačuvaj izmene</button></div></div>
-        <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><div><b>Link za ispitanike</b><div class="mute" style="overflow-wrap:anywhere">${esc(link)}</div></div><button class="sec" id="copyLink">Kopiraj link</button></div>
+        <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><div style="flex:1;min-width:240px"><b>Link za ispitanike</b><div class="mute" style="overflow-wrap:anywhere">${esc(link)}</div>
+          <div class="row" style="margin-top:10px"><button class="sec" id="copyLink">Kopiraj link</button>${state.store.canPublicSurvey ? `<button id="dlQr">Preuzmi QR kod (SVG)</button>` : ""}</div>${state.store.canPublicSurvey ? `<p class="hint" style="margin:8px 0 0">QR kod se štampa na plakatima, majicama i letcima na događaju – skeniranjem se otvara anketa.</p>` : ""}</div>
+          ${state.store.canPublicSurvey ? `<div class="qr">${qrSvg(link, 132)}</div>` : ""}</div>
         ${state.store.canPublicSurvey ? "" : `<p class="hint" style="margin-top:8px">U ovoj radnoj verziji upitnik mogu da popune samo osobe sa pristupom ovoj stranici. Za javno anketiranje postavite isporučeni kod na server – tada link radi za svakoga.</p>`}</div></section>
       ${hasResp ? `<div class="notice w">Ovo istraživanje već ima odgovore. Ne menjajte redosled i broj stavki postojećih konstrukata – stari odgovori se vezuju za pozicije stavki.</div>` : ""}
       <div class="grid g2">
@@ -223,6 +234,11 @@
           <div><label class="f" for="awDi">Prepoznavanje: distraktori</label><textarea id="awDi" style="min-height:220px">${esc(diTxt)}</textarea><p class="hint">Brendovi bez veze sa događajem; mere pogađanje.</p></div>
         </div>
         <label class="f" for="tps">Dodirne tačke (gde su ispitanici mogli da vide logotipe)</label><textarea id="tps" style="min-height:110px">${esc((d.touchpoints || []).join("\n"))}</textarea></div>
+      <div class="section"><h2>Kontrola kvaliteta odgovora</h2><p class="mute">Aplikacija označava nepouzdane odgovore: prebrzo popunjavanje, isti odgovor na svim tvrdnjama i pogrešan odgovor na kontrolno pitanje pažnje. Označeni odgovori se mogu automatski isključiti iz analize.</p>
+        <div class="grid g3"><label class="opt"><input type="checkbox" id="qAttn" ${qc.attention ? "checked" : ""}> Kontrolno pitanje pažnje u upitniku</label>
+          <div><label class="f" for="qMin">Najkraće prihvatljivo trajanje (sekundi)</label><input type="number" id="qMin" min="10" max="3600" value="${esc(qc.minSec)}"></div>
+          <label class="opt"><input type="checkbox" id="qExcl" ${qc.exclude ? "checked" : ""}> Isključi označene odgovore iz analize</label></div>
+        <p class="hint">Kontrolno pitanje glasi „${esc(M.ATTN_TEXT)}“ i pojavljuje se među tvrdnjama prvog prediktora.</p></div>
       <div class="section"><h2>Hipoteze modela</h2><p class="mute">Svaki red je jedna putanja (prediktor → ishod). Na osnovu ovoga se računaju model, indirektni efekti i NCA.</p>
         <div id="pList">${d.paths.map((p, i) => pathHtml(p, i, vars)).join("")}</div><button id="addP">Dodaj putanju</button></div>
       <div class="row end section"><button class="pri" id="saveSt2">Sačuvaj izmene</button></div>`;
@@ -248,6 +264,7 @@
     d.constructs = $$("#cList .construct").map(el => ({ code: $("[data-k=code]", el).value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""), name: $("[data-k=name]", el).value.trim(), role: $("[data-k=role]", el).value, items: $("[data-k=items]", el).value.split("\n").map(s => s.trim()).filter(Boolean) }));
     d.awareness = { enabled: $("#awOn").checked, recall: lines("awRecall").map(l => { const k = l.indexOf("="); return { cue: (k > 0 ? l.slice(0, k) : l).trim(), answers: (k > 0 ? l.slice(k + 1) : "").split("|").map(s => s.trim()).filter(Boolean) }; }).filter(q => q.answers.length), recognition: lines("awSp").map(n => ({ name: n, sponsor: true })).concat(lines("awDi").map(n => ({ name: n, sponsor: false }))) };
     d.touchpoints = lines("tps");
+    d.quality = { minSec: Math.min(3600, Math.max(10, Math.round(Number($("#qMin").value)) || 120)), attention: $("#qAttn").checked, exclude: $("#qExcl").checked };
     d.paths = $$("#pList .pathrow").map(el => { const i = el.dataset.i; return { from: $("#pf" + i).value, to: $("#pt" + i).value, label: $("#pl" + i).value.trim() }; });
     return d;
   }
@@ -276,6 +293,7 @@
     };
     $("#saveSt").onclick = save; $("#saveSt2").onclick = save;
     $("#copyLink").onclick = () => copy(state.store.surveyUrl(state.study.id));
+    if ($("#dlQr")) $("#dlQr").onclick = () => download(fileBase() + "-qr-kod.svg", qrSvg(state.store.surveyUrl(state.study.id), 600).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '), "image/svg+xml");
     $("#openSv").onclick = () => { location.hash = "#anketa-" + state.study.id; };
   }
 
@@ -284,18 +302,21 @@
     const st = state.study, all = scored().slice().reverse(), per = 50, pages = Math.max(1, Math.ceil(all.length / per));
     state.page = Math.min(state.page, pages - 1); const rows = all.slice(state.page * per, state.page * per + per);
     const dem = st.demographics.slice(0, 2), cols = M.modelVariables(st);
-    const synth = state.responses.filter(r => r.synthetic).length;
+    const synth = state.responses.filter(r => r.synthetic).length, qs = qsplit(), qlab = { brzo: "prebrzo", isto: "isti odgovori", paznja: "kontrolno pitanje" };
+    const qCard = state.responses.length ? `<div class="card qcard"><div class="row" style="justify-content:space-between;align-items:center"><div style="flex:1;min-width:260px"><h3 style="margin:0 0 4px">Kontrola kvaliteta</h3><p class="mute" style="margin:0">${qs.flagged.length} od ${state.responses.length} odgovora označeno je kao nepouzdano: prebrzo popunjavanje (ispod ${qs.cfg.minSec} s) ${qs.counts.brzo} · isti odgovor na svim tvrdnjama ${qs.counts.isto} · netačno kontrolno pitanje ${qs.counts.paznja}. ${qs.cfg.exclude ? `Isključeni su iz analize; u analizu ulazi ${qs.kept.length} odgovora.` : "Trenutno ulaze u analizu."}</p></div><button class="${qs.cfg.exclude ? "" : "pri"}" id="qToggle">${qs.cfg.exclude ? "Uključi ih u analizu" : "Isključi ih iz analize"}</button></div></div>` : "";
     app.innerHTML = `<section class="band"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>Odgovori</h1>
       <p class="mute">${state.responses.length} odgovora u bazi${synth ? `, od toga ${synth} sintetičkih (demo)` : ""}. Skorovi konstrukata su proseci stavki.</p></div>
       <div class="row"><label class="btn" for="csvIn">Uvezi CSV</label><input type="file" id="csvIn" accept=".csv,text/csv" hidden><button id="tplCsv">Prazan CSV šablon</button><button class="sec" id="expCsv">Izvezi CSV</button></div></div></section>
-      ${state.responses.length ? `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th class="num">Br.</th>${dem.map(d => `<th>${esc(d.label)}</th>`).join("")}${cols.map(c => `<th class="num" title="${esc(c.name)}">${esc(c.code)}</th>`).join("")}<th></th></tr></thead><tbody>
-      ${rows.map(({ r, s }, i) => `<tr><td class="num">${i + 1}${r.synthetic ? ` <span class="pill n">demo</span>` : ""}</td>${dem.map(d => `<td>${esc((r.demo || {})[d.id] || "")}</td>`).join("")}${cols.map(c => `<td class="num">${esc(s[c.code] === null || s[c.code] === undefined ? "–" : (Number.isInteger(s[c.code]) ? s[c.code] : num(s[c.code])))}</td>`).join("")}<td>${r.synthetic ? "" : `<button class="ghost danger" data-rdel="${esc(r.id)}">Obriši</button>`}</td></tr>`).join("")}
+      ${qCard}
+      ${state.responses.length ? `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th class="num">Br.</th>${dem.map(d => `<th>${esc(d.label)}</th>`).join("")}${cols.map(c => `<th class="num" title="${esc(c.name)}">${esc(c.code)}</th>`).join("")}<th>Kvalitet</th><th></th></tr></thead><tbody>
+      ${rows.map(({ r, s }, i) => { const fl = M.qualityFlags(st, r); return `<tr class="${fl.length ? "flag" : ""}"><td class="num">${state.page * per + i + 1}${r.synthetic ? ` <span class="pill n">demo</span>` : ""}</td>${dem.map(d => `<td>${esc((r.demo || {})[d.id] || "")}</td>`).join("")}${cols.map(c => `<td class="num">${esc(s[c.code] === null || s[c.code] === undefined ? "–" : (Number.isInteger(s[c.code]) ? s[c.code] : num(s[c.code])))}</td>`).join("")}<td>${fl.length ? fl.map(f => `<span class="pill no">${esc(qlab[f])}</span>`).join(" ") : `<span class="pill ok">u redu</span>`}</td><td>${r.synthetic ? "" : `<button class="ghost danger" data-rdel="${esc(r.id)}">Obriši</button>`}</td></tr>`; }).join("")}
       </tbody></table></div>
       <div class="row" style="justify-content:space-between;margin-top:12px"><span class="mute">Strana ${state.page + 1} od ${pages}</span><div class="row"><button id="pgPrev" ${state.page === 0 ? "disabled" : ""}>Prethodna</button><button id="pgNext" ${state.page >= pages - 1 ? "disabled" : ""}>Sledeća</button></div></div>`
       : `<div class="card"><h3>Još nema odgovora</h3><p>Podelite link iz kartice Upitnik, popunite upitnik sami da proverite tok, ili uvezite postojeće podatke iz CSV fajla (npr. iz Google Forms, prilagođene šablonu).</p></div>`}`;
     $("#expCsv").onclick = () => download(fileBase() + "-odgovori.csv", toCsv(st, state.responses), "text/csv");
     $("#tplCsv").onclick = () => download(fileBase() + "-sablon.csv", toCsv(st, []), "text/csv");
     $("#csvIn").onchange = e => importCsv(e.target.files[0]);
+    if ($("#qToggle")) $("#qToggle").onclick = async () => { state.study.quality = { ...M.qualityCfg(st), exclude: !qs.cfg.exclude }; await state.store.saveStudy(state.study); state.analysis = null; viewOdgovori(); toast(state.study.quality.exclude ? "Nepouzdani odgovori su isključeni iz analize." : "Svi odgovori ulaze u analizu."); };
     $$("[data-rdel]").forEach(b => b.onclick = async () => { if (await confirmDlg("Brisanje odgovora", "Odgovor će biti trajno obrisan iz baze.", "Obriši")) { await state.store.deleteResponse(st.id, b.dataset.rdel); await refreshResponses(); viewOdgovori(); toast("Odgovor je obrisan."); } });
     if ($("#pgPrev")) { $("#pgPrev").onclick = () => { state.page--; viewOdgovori(); }; $("#pgNext").onclick = () => { state.page++; viewOdgovori(); }; }
   }
@@ -306,8 +327,8 @@
   function toCsv(st, list) {
     const vars = M.modelVariables(st).map(v => v.code), items = []; st.constructs.forEach(c => c.items.forEach((_, i) => items.push(c.code + "_" + (i + 1))));
     const aw = st.awareness && st.awareness.enabled;
-    const head = ["id", "synthetic", "durationSec"].concat(st.demographics.map(d => "demo_" + d.id), items, aw ? st.awareness.recall.map((_, i) => "recall_" + (i + 1)) : [], aw ? ["recognition"] : [], st.touchpoints.length ? ["touchpoints"] : [], vars.map(v => "score_" + v));
-    const rows = list.map(r => { const s = M.scoreResponse(st, r); return [r.id, r.synthetic ? 1 : 0, r.durationSec || ""].concat(st.demographics.map(d => (r.demo || {})[d.id] || ""), items.map(k => (r.items || {})[k] || ""), aw ? st.awareness.recall.map((_, i) => (r.recall || [])[i] || "") : [], aw ? [(r.recognition || []).map(i => st.awareness.recognition[i] ? st.awareness.recognition[i].name : "").join("|")] : [], st.touchpoints.length ? [(r.touchpoints || []).map(i => st.touchpoints[i]).join("|")] : [], vars.map(v => s[v] === null || s[v] === undefined ? "" : (Number.isInteger(s[v]) ? s[v] : s[v].toFixed(4)))); });
+    const head = ["id", "synthetic", "durationSec", "attn", "quality"].concat(st.demographics.map(d => "demo_" + d.id), items, aw ? st.awareness.recall.map((_, i) => "recall_" + (i + 1)) : [], aw ? ["recognition"] : [], st.touchpoints.length ? ["touchpoints"] : [], vars.map(v => "score_" + v));
+    const rows = list.map(r => { const s = M.scoreResponse(st, r); return [r.id, r.synthetic ? 1 : 0, r.durationSec || "", r.attn === undefined || r.attn === null ? "" : r.attn, M.qualityFlags(st, r).join("|")].concat(st.demographics.map(d => (r.demo || {})[d.id] || ""), items.map(k => (r.items || {})[k] || ""), aw ? st.awareness.recall.map((_, i) => (r.recall || [])[i] || "") : [], aw ? [(r.recognition || []).map(i => st.awareness.recognition[i] ? st.awareness.recognition[i].name : "").join("|")] : [], st.touchpoints.length ? [(r.touchpoints || []).map(i => st.touchpoints[i]).join("|")] : [], vars.map(v => s[v] === null || s[v] === undefined ? "" : (Number.isInteger(s[v]) ? s[v] : s[v].toFixed(4)))); });
     return "\ufeff" + [head].concat(rows).map(r => r.map(csvCell).join(",")).join("\n");
   }
   function parseCsv(text) {
@@ -329,6 +350,7 @@
     for (const r of rows.slice(1)) {
       const g = k => ix(k) >= 0 ? (r[ix(k)] || "").trim() : "";
       const resp = { id: g("id") || M.uid("r-"), studyId: st.id, createdAt: g("createdAt") || new Date().toISOString(), demo: {}, items: {}, recall: [], recognition: [], touchpoints: [], durationSec: Number(g("durationSec")) || null };
+      if (g("attn") !== "" && !isNaN(Number(g("attn")))) resp.attn = Number(g("attn"));
       st.demographics.forEach(d => resp.demo[d.id] = g("demo_" + d.id));
       items.forEach(k => { const v = Number(g(k).replace(",", ".")); if (v >= 1 && v <= st.scale.points) resp.items[k] = v; });
       if (aw) {
@@ -354,7 +376,7 @@
 
   // ---------- ANALIZA ----------
   function runAnalysis() {
-    const st = state.study, ds = M.buildDataset(st, state.responses), out = { n: ds.n, excluded: ds.excluded, time: Date.now() };
+    const st = state.study, qs = qsplit(), ds = M.buildDataset(st, qs.kept), out = { n: ds.n, excluded: ds.excluded, qExcluded: qs.cfg.exclude ? qs.excluded : 0, time: Date.now() };
     out.reliability = st.constructs.map(c => ({ code: c.code, name: c.name, k: c.items.length, ...(c.items.length > 1 ? S.reliability(c.items.map((_, i) => ds.itemCols[c.code + "_" + (i + 1)])) : { alpha: NaN, cr: NaN, ave: NaN }) }));
     out.desc = M.modelVariables(st).map(v => ({ code: v.code, name: v.name, ...S.describe(ds.data[v.code]) }));
     if (st.paths.length) {
@@ -365,9 +387,9 @@
     out.data = ds.data; out.ms = Date.now() - out.time; return out;
   }
   function viewAnaliza() {
-    const st = state.study, ds = M.buildDataset(st, state.responses), a = state.analysis;
+    const st = state.study, ds = M.buildDataset(st, cleanResponses()), a = state.analysis;
     const ctrl = `<section class="band"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>${a ? esc(headline(a)) : "Analiza modela"}</h1>
-      <p class="mute" style="max-width:70ch">${a ? `Analizirano ${a.n} potpunih odgovora${a.excluded ? ` (${a.excluded} nepotpunih izostavljeno)` : ""}. Računanje je trajalo ${(a.ms / 1000).toFixed(1).replace(".", ",")} s.` : `Spremno za analizu: ${ds.n} potpunih odgovora. Preporučuje se najmanje 150–200 za stabilne procene.`}</p></div>
+      <p class="mute" style="max-width:70ch">${a ? `Analizirano ${a.n} potpunih odgovora${a.excluded ? ` (${a.excluded} nepotpunih izostavljeno)` : ""}${a.qExcluded ? `; ${a.qExcluded} ${plural(a.qExcluded, "odgovor isključen", "odgovora isključena", "odgovora isključeno")} kontrolom kvaliteta` : ""}. Računanje je trajalo ${(a.ms / 1000).toFixed(1).replace(".", ",")} s.` : `Spremno za analizu: ${ds.n} potpunih odgovora. Preporučuje se najmanje 150–200 za stabilne procene.`}</p></div>
       <div class="row"><label class="badge" style="background:var(--card)" for="setB">Bootstrap</label><select class="f" id="setB" style="width:auto">${[500, 1000, 2000, 5000].map(v => `<option ${v === state.settings.B ? "selected" : ""}>${v}</option>`).join("")}</select>
       <label class="badge" style="background:var(--card)" for="setP">Permutacije (NCA)</label><select class="f" id="setP" style="width:auto">${[1000, 5000, 10000].map(v => `<option ${v === state.settings.perms ? "selected" : ""}>${v}</option>`).join("")}</select>
       <button class="pri" id="run" ${ds.n < 10 ? "disabled" : ""}>${a ? "Ponovi analizu" : "Pokreni analizu"}</button></div></div></section>`;
@@ -389,11 +411,12 @@
         ${a.nca.map((r, i) => `<tr><td>${esc(r.from)} → ${esc(r.to)} <span class="mute">${esc(r.label || "")}</span></td><td class="num"><b>${num(r.d)}</b></td><td class="num">${num(r.dCR)}</td><td class="num">${pFmt(r.p)}</td><td>${esc(r.sizeLabel)}</td><td>${r.necessary ? `<span class="pill ok">da</span>` : `<span class="pill n">ne</span>`}</td></tr>`).join("")}</tbody></table></div>
         <div class="grid g2" style="margin-top:16px"><div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Plafon-linija</h3><select class="f" id="ncaSel" style="width:auto">${a.nca.map((r, i) => `<option value="${i}">${esc(r.from)} → ${esc(r.to)}</option>`).join("")}</select></div><svg class="diagram" id="ncaPlot" role="img" aria-label="Dijagram rasipanja sa plafon-linijom" style="margin-top:10px"></svg><div class="legend"><span><i style="background:var(--claret)"></i>CE-FDH</span><span><i style="background:var(--teal)"></i>CR-FDH</span><span><i style="background:var(--claretsoft)"></i>zona bez opažanja</span></div></div>
         <div class="card"><h3>Tabela uskih grla</h3><p class="hint">Minimalni nivo uslova (% opsega) potreban za dati nivo ishoda. NN = nije potreban.</p><div id="btl" class="scroll"></div></div></div></div>`;
-      model += hypothesesHtml(a) + conclusionsHtml(a);
+      model += hypothesesHtml(a) + conclusionsHtml(a) + groupsSection();
     }
     app.innerHTML = ctrl + rel + model;
     bindRun();
     if (a.fit) { drawDiagram(); drawNca(0); $("#ncaSel").onchange = e => drawNca(+e.target.value); }
+    if ($("#grpSel")) { $("#grpSel").onchange = e => drawGroups(e.target.value); drawGroups($("#grpSel").value); }
   }
   function bindRun() {
     $("#setB").onchange = e => state.settings.B = +e.target.value; $("#setP").onchange = e => state.settings.perms = +e.target.value;
@@ -406,13 +429,13 @@
     if (sig.length) return `${M.varName(st, sig[0].from)} najjače pokreće ishod „${M.varName(st, sig[0].to)}“`;
     return "Nijedna putanja nije statistički značajna";
   }
-  function hypothesesHtml(a) {
+  function hypothesesHtml(a, bare) {
     const st = state.study;
-    return `<div class="section"><h2>Pregled hipoteza</h2><p class="mute">SEM pokazuje da li prediktor u proseku prati ishod; NCA pokazuje da li je prediktor preduslov bez kojeg visok ishod izostaje.</p>
+    return `${bare ? "" : `<div class="section"><h2>Pregled hipoteza</h2><p class="mute">SEM pokazuje da li prediktor u proseku prati ishod; NCA pokazuje da li je prediktor preduslov bez kojeg visok ishod izostaje.</p>`}
       <div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Hipoteza</th><th>Putanja</th><th>Prosečan efekat (model)</th><th>Nužan uslov (NCA)</th><th>Uloga</th></tr></thead><tbody>
-      ${a.fit.coefs.map(c => { const n = a.nca.find(x => x.from === c.from && x.to === c.to) || {}; const sup = c.p < 0.05 && c.beta > 0, neg = c.p < 0.05 && c.beta < 0; const role = sup && n.necessary ? "pokretač i usko grlo" : sup ? "pokretač" : n.necessary ? "samo usko grlo" : "bez uloge"; return `<tr><td><b>${esc(c.label || "–")}</b></td><td>${esc(M.varName(st, c.from))} → ${esc(M.varName(st, c.to))}</td><td>${sup ? `<span class="pill ok">podržana</span>` : neg ? `<span class="pill no">suprotan smer</span>` : `<span class="pill n">nije podržana</span>`} <span class="mute">β = ${num(c.beta)}</span></td><td>${n.necessary ? `<span class="pill ok">da</span>` : `<span class="pill n">ne</span>`} <span class="mute">d = ${num(n.d)}</span></td><td>${esc(role)}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+      ${a.fit.coefs.map(c => { const n = a.nca.find(x => x.from === c.from && x.to === c.to) || {}; const sup = c.p < 0.05 && c.beta > 0, neg = c.p < 0.05 && c.beta < 0; const role = sup && n.necessary ? "pokretač i usko grlo" : sup ? "pokretač" : n.necessary ? "samo usko grlo" : "bez uloge"; return `<tr><td><b>${esc(c.label || "–")}</b></td><td>${esc(M.varName(st, c.from))} → ${esc(M.varName(st, c.to))}</td><td>${sup ? `<span class="pill ok">podržana</span>` : neg ? `<span class="pill no">suprotan smer</span>` : `<span class="pill n">nije podržana</span>`} <span class="mute">β = ${num(c.beta)}</span></td><td>${n.necessary ? `<span class="pill ok">da</span>` : `<span class="pill n">ne</span>`} <span class="mute">d = ${num(n.d)}</span></td><td>${esc(role)}</td></tr>`; }).join("")}</tbody></table></div>${bare ? "" : "</div>"}`;
   }
-  function conclusionsHtml(a) {
+  function conclusionsHtml(a, bare) {
     const st = state.study, vn = c => M.varName(st, c), out = [];
     for (const [o, eq] of Object.entries(a.fit.equations)) {
       if (eq.error) continue;
@@ -429,7 +452,8 @@
     if (ind.length) out.push(`<b>Indirektni efekti</b>: ${ind.slice(0, 4).map(e => `${esc(lc(vn(e.from)))} → ${esc(lc(vn(e.to)))} (${num(e.effect)})`).join("; ")}.`);
     const weak = a.fit.coefs.filter(c => (c.from === "REC" || c.from === "RCL") && c.p >= 0.05 || ((c.from === "REC" || c.from === "RCL") && Math.abs(c.beta) < 0.1));
     if (weak.length) out.push(`<b>Usko grlo konverzije</b>: svest o sponzorima slabo se prevodi u stav (${weak.map(c => `${esc(c.from)} → ${esc(c.to)}: β = ${num(c.beta)}`).join(", ")}). Vidljivost sama po sebi ne gradi naklonost.`);
-    return `<div class="section"><h2>Zaključci</h2><p class="mute">Automatski generisani iz rezultata – proverite ih pre upotrebe u izveštaju.</p><div class="card"><ul style="margin:0;padding-left:20px;display:grid;gap:10px">${out.map(t => `<li>${t}</li>`).join("")}</ul></div></div>`;
+    const list = `<div class="card"><ul style="margin:0;padding-left:20px;display:grid;gap:10px">${out.map(t => `<li>${t}</li>`).join("")}</ul></div>`;
+    return bare ? list : `<div class="section"><h2>Zaključci</h2><p class="mute">Automatski generisani iz rezultata – proverite ih pre upotrebe u izveštaju.</p>${list}</div>`;
   }
   // dijagram modela (slojevi po dubini)
   function drawDiagram() {
@@ -496,6 +520,103 @@
     };
     draw(); if (svg._ro) svg._ro.disconnect(); svg._ro = new ResizeObserver(draw); svg._ro.observe(svg);
     $("#btl").innerHTML = `<table><thead><tr><th class="num">${esc(r.to)} (%)</th><th class="num">${esc(r.from)} potrebno (%)</th></tr></thead><tbody>${r.bottleneck.map(b => `<tr><td class="num">${b.level}</td><td class="num">${b.label === "NN" ? `<span class="mute">NN</span>` : b.label === "NA" ? "NA" : `<b>${esc(b.label.replace(".", ","))}</b>`}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  // ---------- POREĐENJE GRUPA ----------
+  function groupsSection() {
+    const st = state.study, dems = st.demographics.filter(d => d.options.length >= 2);
+    if (!dems.length || !st.paths.length) return "";
+    if (!dems.some(d => d.id === state.groupBy)) state.groupBy = dems[0].id;
+    return `<div class="section"><h2>Poređenje grupa</h2><p class="mute">Da li model deluje isto u različitim grupama ispitanika? Za svaku grupu se posebno računa model; razlika koeficijenata dve najveće grupe testira se z-testom, a razlika proseka Velčovim t-testom. U poređenje ulaze grupe sa najmanje 30 potpunih odgovora.</p>
+      <div class="row" style="margin-bottom:12px"><label class="badge" style="background:var(--card)" for="grpSel">Uporedi po</label><select class="f" id="grpSel" style="width:auto">${dems.map(d => `<option value="${esc(d.id)}" ${d.id === state.groupBy ? "selected" : ""}>${esc(d.label)}</option>`).join("")}</select></div><div id="grpOut"></div></div>`;
+  }
+  function drawGroups(id) {
+    state.groupBy = id; const st = state.study, d = st.demographics.find(x => x.id === id), el = $("#grpOut"); if (!d || !el) return;
+    const resp = cleanResponses();
+    const groups = d.options.map(o => ({ label: o, ds: M.buildDataset(st, resp.filter(r => r.demo && r.demo[d.id] === o)) })).filter(g => g.ds.n >= 30).sort((x, y) => y.ds.n - x.ds.n).slice(0, 4);
+    if (groups.length < 2) { el.innerHTML = `<div class="card"><p class="mute" style="margin:0">Za poređenje po ovom pitanju potrebne su bar dve grupe sa po najmanje 30 potpunih odgovora.</p></div>`; return; }
+    groups.forEach(g => g.fit = S.fitPathModel(g.ds.data, st.paths));
+    const [A, B] = groups, vars = M.modelVariables(st);
+    const head = groups.map(g => `<th class="num">${esc(g.label)}<br><span class="mute" style="font-weight:400">n = ${g.ds.n}</span></th>`).join("");
+    let nDiff = 0;
+    const pathRows = A.fit.coefs.map(c => {
+      const cb = B.fit.coefs.find(x => x.from === c.from && x.to === c.to), t = cb ? S.coefDiff(c.b, c.se, cb.b, cb.se) : { p: NaN };
+      if (t.p < 0.05) nDiff++;
+      return `<tr class="${t.p < 0.05 ? "hl" : ""}"><td><b>${esc(c.label || "")}</b></td><td>${esc(M.varName(st, c.from))} → ${esc(M.varName(st, c.to))}</td>${groups.map(g => { const x = g.fit.coefs.find(k => k.from === c.from && k.to === c.to); return `<td class="num">${x ? (x.p < 0.05 ? `<b>${num(x.beta)}</b>` : `<span class="mute">${num(x.beta)}</span>`) : "–"}</td>`; }).join("")}<td class="num">${pFmt(t.p)}</td><td>${t.p < 0.05 ? `<span class="pill ok">razlikuje se</span>` : `<span class="pill n">ista</span>`}</td></tr>`;
+    }).join("");
+    let nMean = 0;
+    const meanRows = vars.map(v => {
+      const w = S.welch(A.ds.data[v.code], B.ds.data[v.code]); if (w.p < 0.05) nMean++;
+      return `<tr><td><b>${esc(v.code)}</b> ${esc(v.name)}</td>${groups.map(g => `<td class="num">${num(S.mean(g.ds.data[v.code]))}</td>`).join("")}<td class="num">${num(w.diff)}</td><td class="num">${pFmt(w.p)}</td><td>${w.p < 0.05 ? `<span class="pill ok">razlikuju se</span>` : `<span class="pill n">nema razlike</span>`}</td></tr>`;
+    }).join("");
+    const pair = `„${esc(A.label)}“ i „${esc(B.label)}“`;
+    el.innerHTML = `<div class="notice">${nDiff ? `Između grupa ${pair} statistički se razlikuje ${nDiff} ${plural(nDiff, "putanja", "putanje", "putanja")} modela – efekat komunikacije nije isti u obe grupe.` : `Model deluje isto u grupama ${pair}: nijedna putanja se ne razlikuje značajno.`} Proseci se razlikuju kod ${nMean} od ${vars.length} promenljivih.</div>
+      <h3 style="margin-top:16px">Putanje modela po grupama (β)</h3><p class="hint">Podebljano: značajna putanja u toj grupi (p < 0,05). Test razlike poredi grupe ${pair}.</p>
+      <div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Hipoteza</th><th>Putanja</th>${head}<th class="num">p razlike</th><th>Razlika</th></tr></thead><tbody>${pathRows}</tbody></table></div>
+      <h3 style="margin-top:18px">Proseci po grupama</h3>
+      <div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Promenljiva</th>${head}<th class="num">Razlika</th><th class="num">p</th><th>Ocena</th></tr></thead><tbody>${meanRows}</tbody></table></div>`;
+  }
+
+  // ---------- IZVEŠTAJ ZA KLIJENTA ----------
+  function ensureAnalysis(then) {
+    if (state.analysis) return then();
+    const ds = M.buildDataset(state.study, cleanResponses());
+    if (ds.n < 10) { app.innerHTML = (state.client ? clientBar() : reportBar()) + `<div class="card"><h3>Premalo podataka za izveštaj</h3><p>Izveštaj se pravi kada istraživanje ima najmanje 10 potpunih odgovora.</p></div>`; bindReportBar(); return; }
+    app.innerHTML = `<div class="card"><p class="mute" style="margin:0">Pripremam izveštaj…</p></div>`;
+    setTimeout(() => { try { state.analysis = runAnalysis(); } catch (e) { console.error(e); toast("Greška u analizi: " + e.message); return; } then(); }, 30);
+  }
+  function viewIzvestaj() {
+    ensureAnalysis(() => {
+      app.innerHTML = (state.client ? clientBar() : reportBar()) + reportHtml();
+      bindReportBar(); if (state.analysis.fit) drawDiagram(); countUp();
+    });
+  }
+  function reportBar() {
+    const st = state.study, tok = st.share && st.share.token, can = !!state.store.canShare, url = tok ? state.store.clientUrl(tok) : "";
+    return `<section class="band noprint"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>Izveštaj za klijenta</h1><p class="mute" style="max-width:66ch">Gotov izveštaj sa ključnim nalazima, modelom i zaključcima. Sačuvajte ga kao PDF ili ga podelite klijentu preko linka samo za pregled.</p></div><button class="pri" id="printRep">Sačuvaj kao PDF</button></div>
+      <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><div style="flex:1;min-width:240px"><b>Link za klijenta</b>${can ? (tok ? `<div class="mute" style="overflow-wrap:anywhere">${esc(url)}</div><p class="hint" style="margin:6px 0 0">Klijent vidi samo ovaj izveštaj, uživo, bez pristupa upitniku, pojedinačnim odgovorima i administraciji. Link radi dok ga ne ukinete.</p>` : `<p class="mute" style="margin:4px 0 0">Napravite link preko kog klijent prati rezultate uživo, samo za pregled.</p>`) : `<p class="hint" style="margin:4px 0 0">Link za klijenta radi kada je aplikacija postavljena na server.</p>`}</div>
+      ${can ? `<div class="row">${tok ? `<button class="sec" id="copyCl">Kopiraj link</button><button class="ghost danger" id="revCl">Ukini link</button>` : `<button class="sec" id="mkCl">Napravi link za klijenta</button>`}</div>` : ""}</div></div></section>`;
+  }
+  function clientBar() {
+    return `<section class="band noprint"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><p class="mute" style="margin:0 0 4px">Pristup za klijenta · samo za pregled</p><h1>Rezultati istraživanja</h1></div><button class="pri" id="printRep">Sačuvaj kao PDF</button></div></section>`;
+  }
+  function bindReportBar() {
+    if ($("#printRep")) $("#printRep").onclick = () => { try { window.print(); } catch (e) { toast("Čuvanje kao PDF nije dostupno u ovom prikazu."); } };
+    if ($("#mkCl")) $("#mkCl").onclick = async () => { try { const r = await state.store.createShare(state.study.id); state.study.share = { token: r.token }; toast("Link za klijenta je napravljen."); viewIzvestaj(); } catch (e) { toast("Link nije napravljen: " + e.message); } };
+    if ($("#copyCl")) $("#copyCl").onclick = () => copy(state.store.clientUrl(state.study.share.token));
+    if ($("#revCl")) $("#revCl").onclick = async () => { if (await confirmDlg("Ukidanje linka", "Klijent više neće moći da otvori izveštaj preko ovog linka.", "Ukini link")) { await state.store.revokeShare(state.study.id); delete state.study.share; toast("Link je ukinut."); viewIzvestaj(); } };
+  }
+  function reportHtml() {
+    const st = state.study, a = state.analysis, vn = c => M.varName(st, c), qs = qsplit(), kept = qs.kept, kn = kept.length;
+    const aw = st.awareness && st.awareness.enabled, sc = kept.map(r => M.scoreResponse(st, r)), nSp = aw ? st.awareness.recognition.filter(b => b.sponsor).length : 0;
+    const kpis = [{ v: state.responses.length, l: "prikupljenih odgovora" }, { v: a.n, l: "ulazi u analizu" }, { v: a.qExcluded || 0, l: "isključeno kontrolom kvaliteta" }];
+    if (aw) { const rec = sc.map(s => s.REC), rcl = sc.map(s => s.RCL); kpis.push({ v: num(S.mean(rec)) + " / " + nSp, l: "prosečno prepoznatih sponzora", acc: 1 }, { v: num(S.mean(rcl)) + " / " + st.awareness.recall.length, l: "prosečno potpomognuto prisećanje", acc: 1 }, { v: pct(rcl.filter(v => v > 0).length / (rcl.length || 1)), l: "se seća bar jednog sponzora" }); }
+    const secs = [];
+    secs.push(["Ključni nalaz", `<p class="rlead">${esc(headline(a))}.</p><div class="grid g3">${kpis.map(k => `<div class="kpi ${k.acc ? "acc" : ""}"><b>${esc(k.v)}</b><span>${esc(k.l)}</span></div>`).join("")}</div>`]);
+    secs.push(["Struktura uzorka", `<div class="grid g3">${st.demographics.slice(0, 3).map(d => `<div class="card"><h3>${esc(d.label)}</h3>${bars(d.options.map(o => ({ l: o, v: kn ? kept.filter(r => r.demo && r.demo[d.id] === o).length / kn : 0 })), { max: 1, fmt: pct })}</div>`).join("")}</div>`]);
+    if (aw) {
+      const recB = st.awareness.recognition.map((b, i) => ({ l: b.name + (b.sponsor ? "" : " (distraktor)"), v: kn ? kept.filter(r => (r.recognition || []).includes(i)).length / kn : 0, c: !b.sponsor }));
+      const rclB = st.awareness.recall.map((q, i) => ({ l: q.answers[0], v: kn ? kept.filter(r => M.recallMatch((r.recall || [])[i], q.answers)).length / kn : 0 }));
+      secs.push(["Svest o sponzorima", `<div class="grid g2"><div class="card"><h3>Prepoznavanje</h3><p class="hint">Udeo ispitanika koji su brend označili kao sponzora. Distraktori nisu sponzori i mere pogađanje.</p>${bars(recB, { max: 1, fmt: pct })}</div><div class="card"><h3>Potpomognuto prisećanje</h3><p class="hint">Udeo ispitanika koji su sami tačno naveli sponzora uz zadatu kategoriju.</p>${bars(rclB, { max: 1, fmt: pct })}</div></div>`]);
+    }
+    if (a.fit) {
+      secs.push(["Šta pokreće ishode", `<p class="mute">Strelice prikazuju uticaj jedne promenljive na drugu. Puna linija je statistički značajna veza; broj je jačina veze (β). R² pokazuje koliki deo ishoda model objašnjava.</p><div class="card"><svg class="diagram" id="diag" role="img" aria-label="Dijagram modela"></svg></div><h3 style="margin-top:16px">Pregled hipoteza</h3>${hypothesesHtml(a, true)}`]);
+      secs.push(["Nužni uslovi i uska grla", `<p class="mute">Nužan uslov je faktor bez kog visok ishod ne može da se javi, koliko god ostali faktori bili jaki. To su prva mesta za ulaganje.</p><div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Uslov → ishod</th><th class="num">Veličina efekta d</th><th class="num">p</th><th>Nužan uslov</th><th>Za 80% ishoda potrebno</th></tr></thead><tbody>${a.nca.map(r => { const b = r.bottleneck.find(x => x.level === 80); return `<tr class="${r.necessary ? "hl" : ""}"><td>${esc(vn(r.from))} → ${esc(vn(r.to))}</td><td class="num"><b>${num(r.d)}</b></td><td class="num">${pFmt(r.p)}</td><td>${r.necessary ? `<span class="pill ok">da</span>` : `<span class="pill n">ne</span>`}</td><td>${r.necessary && b && b.label !== "NN" && b.label !== "NA" ? `bar ${esc(b.label.replace(".", ","))}% opsega` : `<span class="mute">nije ograničenje</span>`}</td></tr>`; }).join("")}</tbody></table></div>`]);
+      secs.push(["Zaključci i preporuke", conclusionsHtml(a, true)]);
+    }
+    secs.push(["Pouzdanost mernih skala", `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Konstrukt</th><th class="num">α</th><th class="num">CR</th><th class="num">AVE</th><th>Ocena</th></tr></thead><tbody>${a.reliability.map(r => { const ok = r.alpha >= 0.7 && r.cr >= 0.7 && r.ave >= 0.5; return `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td class="num">${num(r.alpha)}</td><td class="num">${num(r.cr)}</td><td class="num">${num(r.ave)}</td><td>${r.k < 2 ? `<span class="pill n">jedna stavka</span>` : ok ? `<span class="pill ok">zadovoljava</span>` : `<span class="pill no">ispod praga</span>`}</td></tr>`; }).join("")}</tbody></table></div><p class="hint">Pragovi: α i CR ≥ 0,70; AVE ≥ 0,50.</p>`]);
+    secs.push(["Metodologija", `<p>Podaci su prikupljeni onlajn upitnikom. ${a.qExcluded ? `Iz analize je isključeno ${a.qExcluded} nepouzdanih odgovora (prebrzo popunjavanje, isti odgovor na svim tvrdnjama ili netačan odgovor na kontrolno pitanje). ` : ""}Pouzdanost mernih skala proverena je Kronbahovom alfom, kompozitnom pouzdanošću (CR) i prosečnom izdvojenom varijansom (AVE). Model putanja procenjen je na kompozitnim skorovima (prosecima stavki); indirektni efekti testirani su bootstrap metodom (${a.indirect && a.indirect[0] ? a.indirect[0].B : state.settings.B} uzoraka), a nužni uslovi analizom nužnih uslova (NCA) sa permutacionim testom.</p>`]);
+    return `<article class="report"><header class="rhead"><div class="rbrand">Mnjenje <span>by SmartMatch</span></div><p class="rkick">Izveštaj o rezultatima istraživanja</p><h1>${esc(st.name)}</h1>${st.demo ? `<p class="rnote">Prikaz na sintetičkim demo podacima, radi ilustracije izveštaja.</p>` : ""}</header>
+      ${secs.map(([t, b], i) => `<section class="rsec"><h2><span>${i + 1}</span>${esc(t)}</h2>${b}</section>`).join("")}
+      <footer class="rfoot">Izveštaj je pripremljen u aplikaciji Mnjenje · SmartMatch</footer></article>`;
+  }
+  async function renderClient(token) {
+    document.body.classList.remove("survey"); document.body.classList.add("client"); state.client = true;
+    app.innerHTML = `<div class="card"><p class="mute" style="margin:0">Učitavanje izveštaja…</p></div>`;
+    if (!state.store.getClientView) { app.innerHTML = `<div class="card"><h1>Link za klijenta nije dostupan</h1><p>Ovaj prikaz radi kada je aplikacija postavljena na server.</p></div>`; return; }
+    try { const v = await state.store.getClientView(token); state.study = v.study; state.responses = v.responses; state.analysis = null; state.settings = { B: 1000, perms: 2000 }; }
+    catch (e) { app.innerHTML = `<div class="card"><h1>Link nije važeći</h1><p>Link za pregled rezultata nije važeći ili je ukinut. Obratite se agenciji SmartMatch.</p></div>`; return; }
+    viewIzvestaj(); window.scrollTo(0, 0);
   }
 
   // ---------- IZVOZ ----------
@@ -589,9 +710,11 @@ ${nca}
     if (!st) { wrap().innerHTML = `<h1>Upitnik nije pronađen</h1><p>Proverite link koji ste dobili.</p>`; return; }
     if (st.status !== "open") { wrap().innerHTML = `<h1>${esc(st.name)}</h1><p>Prikupljanje odgovora je završeno. Hvala na interesovanju.</p>${backLink()}`; return; }
     const pred = st.constructs.filter(c => c.role !== "outcome"), outc = st.constructs.filter(c => c.role === "outcome"), aw = st.awareness && st.awareness.enabled;
+    const attnOn = !!(st.quality && st.quality.attention) && pred.length > 0, attnC = attnOn ? pred[0].code : null, attnAt = attnOn ? Math.max(0, pred[0].items.length - 1) : -1;
     const order = aw ? st.awareness.recognition.map((_, i) => i).sort(() => Math.random() - 0.5) : [];
     const steps = [{ t: "intro" }, { t: "demo" }].concat(pred.map(c => ({ t: "con", c })), aw && st.awareness.recall.length ? [{ t: "recall" }] : [], aw ? [{ t: "recog" }] : [], st.touchpoints.length ? [{ t: "tp" }] : [], outc.map(c => ({ t: "con", c })));
     const ans = { demo: {}, items: {}, recall: aw ? st.awareness.recall.map(() => "") : [], recognition: [], touchpoints: [] }, t0 = Date.now();
+    const likRow = (key, text, cur) => `<div class="q"><p>${esc(text)}</p><div class="lik" style="--pts:${pts}" role="radiogroup" aria-label="${esc(text)}">${st.scale.labels.map((l, v) => `<button type="button" data-key="${esc(key)}" data-v="${v + 1}" aria-pressed="${cur === v + 1}" title="${esc(l)}">${v + 1}</button>`).join("")}</div><div class="likl"><span>${esc(st.scale.labels[0])}</span><span>${esc(st.scale.labels[pts - 1])}</span></div></div>`;
     let k = 0;
     const pts = st.scale.points;
     const draw = () => {
@@ -599,14 +722,14 @@ ${nca}
       let body = "";
       if (s.t === "intro") body = `<h1>${esc(st.name)}</h1><p style="font-size:18px">${esc(st.intro)}</p><label class="opt" style="margin-top:18px"><input type="checkbox" id="consent"> Razumem svrhu istraživanja i dobrovoljno učestvujem.</label>`;
       if (s.t === "demo") body = `<h2>O vama</h2>${st.demographics.map(d => `<div class="q"><p id="ql_${esc(d.id)}">${esc(d.label)}</p><div class="opts" role="radiogroup" aria-labelledby="ql_${esc(d.id)}">${d.options.map((o, i) => `<label class="opt"><input type="radio" name="dm_${esc(d.id)}" value="${esc(o)}" ${ans.demo[d.id] === o ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div></div>`).join("")}`;
-      if (s.t === "con") body = `<h2>${esc(s.c.name)}</h2><p class="mute">Koliko se slažete sa sledećim tvrdnjama? (1 = ${esc(st.scale.labels[0])}, ${pts} = ${esc(st.scale.labels[pts - 1])})</p>${s.c.items.map((it, i) => { const key = s.c.code + "_" + (i + 1); return `<div class="q"><p>${esc(it)}</p><div class="lik" style="--pts:${pts}" role="radiogroup" aria-label="${esc(it)}">${st.scale.labels.map((l, v) => `<button type="button" data-key="${esc(key)}" data-v="${v + 1}" aria-pressed="${ans.items[key] === v + 1}" title="${esc(l)}">${v + 1}</button>`).join("")}</div><div class="likl"><span>${esc(st.scale.labels[0])}</span><span>${esc(st.scale.labels[pts - 1])}</span></div></div>`; }).join("")}`;
+      if (s.t === "con") body = `<h2>${esc(s.c.name)}</h2><p class="mute">Koliko se slažete sa sledećim tvrdnjama? (1 = ${esc(st.scale.labels[0])}, ${pts} = ${esc(st.scale.labels[pts - 1])})</p>${s.c.items.map((it, i) => { const key = s.c.code + "_" + (i + 1); return (s.c.code === attnC && i === attnAt ? likRow("__attn", M.ATTN_TEXT, ans.attn) : "") + likRow(key, it, ans.items[key]); }).join("")}`;
       if (s.t === "recall") body = `<h2>Ko su sponzori?</h2><p class="mute">Za svaku kategoriju napišite naziv brenda koji je sponzorisao događaj. Ako se ne sećate, ostavite prazno – nemojte pogađati niti tražiti na internetu.</p>${st.awareness.recall.map((q, i) => `<div class="q"><label class="f" for="rc${i}">${esc(q.cue)}</label><input type="text" id="rc${i}" value="${esc(ans.recall[i])}" autocomplete="off"></div>`).join("")}`;
       if (s.t === "recog") body = `<h2>Koje brendove ste primetili?</h2><p class="mute">Označite sve brendove koje ste primetili kao sponzore događaja.</p><div class="chips">${order.map(i => `<label class="opt"><input type="checkbox" data-rg="${i}" ${ans.recognition.includes(i) ? "checked" : ""}> ${esc(st.awareness.recognition[i].name)}</label>`).join("")}</div>`;
       if (s.t === "tp") body = `<h2>Gde ste videli logotipe sponzora?</h2><p class="mute">Označite sva mesta koja se sećate.</p><div class="opts">${st.touchpoints.map((t, i) => `<label class="opt"><input type="checkbox" data-tp="${i}" ${ans.touchpoints.includes(i) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
       wrap().innerHTML = `<div class="head"><svg width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="16" width="5" height="12" rx="1.5" fill="var(--teal)"/><rect x="9.5" y="9" width="5" height="19" rx="1.5" fill="var(--ink)"/><rect x="17" y="4" width="5" height="24" rx="1.5" fill="#e0995a"/></svg><div style="flex:1"><div class="progress" aria-label="Napredak"><i style="width:${prog}%"></i></div></div><span class="mute">${prog}%</span></div>
         ${body}<div class="err" id="svErr" role="alert"></div>
         <div class="svnav"><button id="svBack" ${k === 0 ? "style=visibility:hidden" : ""}>Nazad</button><button class="pri" id="svNext">${k === steps.length - 1 ? "Pošalji odgovore" : k === 0 ? "Započni" : "Dalje"}</button></div>`;
-      $$(".lik button").forEach(b => b.onclick = () => { ans.items[b.dataset.key] = +b.dataset.v; $$(`.lik button[data-key="${b.dataset.key}"]`).forEach(x => x.setAttribute("aria-pressed", x === b)); });
+      $$(".lik button").forEach(b => b.onclick = () => { if (b.dataset.key === "__attn") ans.attn = +b.dataset.v; else ans.items[b.dataset.key] = +b.dataset.v; $$(`.lik button[data-key="${b.dataset.key}"]`).forEach(x => x.setAttribute("aria-pressed", x === b)); });
       $("#svBack").onclick = () => { collect(); k--; draw(); window.scrollTo(0, 0); };
       $("#svNext").onclick = next;
     };
@@ -621,7 +744,7 @@ ${nca}
       collect(); const s = steps[k], err = $("#svErr"); err.textContent = "";
       if (s.t === "intro" && !$("#consent").checked) return err.textContent = "Za nastavak potvrdite saglasnost.";
       if (s.t === "demo" && st.demographics.some(d => !ans.demo[d.id])) return err.textContent = "Molimo odgovorite na sva pitanja.";
-      if (s.t === "con" && s.c.items.some((_, i) => !ans.items[s.c.code + "_" + (i + 1)])) return err.textContent = "Molimo ocenite sve tvrdnje.";
+      if (s.t === "con" && (s.c.items.some((_, i) => !ans.items[s.c.code + "_" + (i + 1)]) || (s.c.code === attnC && !ans.attn))) return err.textContent = "Molimo ocenite sve tvrdnje.";
       if (k < steps.length - 1) { k++; draw(); window.scrollTo(0, 0); return; }
       const btn = $("#svNext"); btn.disabled = true; btn.textContent = "Slanje…";
       try {
