@@ -1,8 +1,8 @@
 # Mnjenje – softver za istraživanje javnog mnjenja sa integrisanom bazom podataka
 
-Autor i vlasnik: **SmartMatch**
+Vlasnik: **SmartMatch**
 
-Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i prikupljanja odgovora, preko baze podataka, do statističke analize. Analiza se zasniva na naučno utemeljenoj metodologiji: modelu putanja i analizi nužnih uslova (NCA). Aplikaciju je razvila agencija SmartMatch.
+Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i prikupljanja odgovora, preko baze podataka, do statističke analize. Analiza se zasniva na stručno utemeljenoj metodologiji: modelu putanja i analizi nužnih uslova (NCA). Aplikacija je u vlasništvu agencije SmartMatch.
 
 ## Šta aplikacija radi
 

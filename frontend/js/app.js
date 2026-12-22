@@ -128,7 +128,7 @@
     `<svg viewBox="0 0 54 54"><rect x="8" y="30" width="8" height="16" rx="2" fill="var(--teal)"/><rect x="21" y="20" width="8" height="26" rx="2" fill="var(--claret)"/><rect x="34" y="10" width="8" height="36" rx="2" fill="var(--teal)"/><path d="M6 24 L22 14 L32 18 L48 6" stroke="var(--ink)" stroke-width="2.5" fill="none"/></svg>`];
   function viewEmpty() {
     app.innerHTML = `<section class="hero"><div class="empty"><div><h1>Saznajte šta javnost <em>zaista</em> misli</h1>
-      <p class="lead">Napravite upitnik, prikupite odgovore u integrisanu bazu i odmah dobijte analizu zasnovanu na naučnoj metodologiji: pouzdanost skala, model putanja, indirektne efekte i uska grla (NCA).</p>
+      <p class="lead">Napravite upitnik, prikupite odgovore u integrisanu bazu i odmah dobijte stručnu analizu: pouzdanost skala, model putanja, indirektne efekte i uska grla (NCA).</p>
       <div class="row" style="margin-top:22px"><button class="pri" id="cTpl">Novo istraživanje iz šablona</button><button class="sec" id="cDemo">Pogledaj demo sa 650 odgovora</button><button id="cBlank">Prazno istraživanje</button></div>
       <div class="ticker"><span>Likertove skale</span><span>Prepoznavanje i prisećanje brendova</span><span>Bootstrap</span><span>NCA uska grla</span><span>R skripta za lavaan</span></div></div>
       <div>${heroArt}</div></div></section>
