@@ -1,6 +1,8 @@
 # Mnjenje – softver za istraživanje javnog mnjenja sa integrisanom bazom podataka
 
-Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i prikupljanja odgovora, preko baze podataka, do statističke analize. Analiza prati metodologiju rada *„From visibility to purchase intention: How influencer marketing and social media relate to bottlenecks in sport sponsorship campaign effectiveness“*.
+Autor i vlasnik: **SmartMatch**
+
+Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i prikupljanja odgovora, preko baze podataka, do statističke analize. Analiza se zasniva na naučno utemeljenoj metodologiji: modelu putanja i analizi nužnih uslova (NCA). Aplikaciju je razvila agencija SmartMatch.
 
 ## Šta aplikacija radi
 
@@ -12,7 +14,7 @@ Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i pri
 - Dodirne tačke: gde su ispitanici videli logotipe.
 - Demografska pitanja.
 - Hipoteze modela, odnosno putanje prediktor → ishod.
-- Gotov šablon sa modelom iz rada (INV, EXP, INF, SMP, REC, RCL, ATT, PI i hipoteze H1a–H8).
+- Gotov šablon modela efikasnosti sponzorstva (INV, EXP, INF, SMP, REC, RCL, ATT, PI i hipoteze H1a–H8).
 
 **Prikupljanje odgovora**
 - Javni link `/s/<id>` za ispitanike, prilagođen mobilnom telefonu, sa trakom napretka i proverom da su sva pitanja popunjena.
@@ -20,7 +22,7 @@ Mnjenje je veb aplikacija za ceo tok istraživanja: od pravljenja upitnika i pri
 - Ispitanici ne vide tačne odgovore za prisećanje niti koji su brendovi sponzori.
 
 **Analiza** (računa se u pregledaču, za 650 odgovora oko 1 s)
-- Pouzdanost i validnost: Cronbach α, kompozitna pouzdanost (CR) i AVE iz prve glavne komponente, kao u radu.
+- Pouzdanost i validnost: Cronbach α, kompozitna pouzdanost (CR) i AVE iz prve glavne komponente svake skale.
 - Model putanja: standardizovani i nestandardizovani koeficijenti, SE, t, p i R².
 - Indirektni efekti sa percentilnim bootstrap 95% intervalima.
 - NCA:
@@ -97,7 +99,7 @@ docker run -d -p 80:8000 -e MNJENJE_ADMIN_PASSWORD="lozinka" -v mnjenje-data:/da
 3. Dodajte promenljivu okruženja `MNJENJE_ADMIN_PASSWORD`.
 4. Dodajte trajni disk (persistent disk / volume) montiran na `/data`. Bez njega se baza briše pri svakom ponovnom pokretanju.
 
-Za univerzitetski server dovoljno je pokrenuti Docker kontejner iza postojećeg veb servera (nginx) sa HTTPS-om.
+Za sopstveni server dovoljno je pokrenuti Docker kontejner iza postojećeg veb servera (nginx) sa HTTPS-om.
 
 ### Promenljive okruženja
 
@@ -149,4 +151,8 @@ U kartici **Odgovori** preuzmite „Prazan CSV šablon“, preimenujte kolone iz
 
 ## Napomena o šablonu
 
-Stavke u šablonu su formulisane prema opisima skala iz rada (izvori: Maričić i sar., 2019; Walraven i sar., 2014; Casaló i sar., 2020; Bearden i sar., 1989; Ohanian, 1990; Gillooly i sar., 2017; Tsiotsou i Alexandris, 2009). Pre terenskog rada uskladite ih sa originalnim instrumentom iz Priloga 1. Isto važi za kategorije prisećanja i distraktore.
+Stavke u šablonu su formulisane prema standardnim skalama iz literature (Walraven i sar., 2014; Casaló i sar., 2020; Bearden i sar., 1989; Ohanian, 1990; Gillooly i sar., 2017; Tsiotsou i Alexandris, 2009). Pre terenskog rada prilagodite ih instrumentu koji koristite. Isto važi za kategorije prisećanja i distraktore.
+
+---
+
+© SmartMatch

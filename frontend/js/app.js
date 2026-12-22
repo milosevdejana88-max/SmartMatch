@@ -128,16 +128,16 @@
     `<svg viewBox="0 0 54 54"><rect x="8" y="30" width="8" height="16" rx="2" fill="var(--teal)"/><rect x="21" y="20" width="8" height="26" rx="2" fill="var(--claret)"/><rect x="34" y="10" width="8" height="36" rx="2" fill="var(--teal)"/><path d="M6 24 L22 14 L32 18 L48 6" stroke="var(--ink)" stroke-width="2.5" fill="none"/></svg>`];
   function viewEmpty() {
     app.innerHTML = `<section class="hero"><div class="empty"><div><h1>Saznajte šta javnost <em>zaista</em> misli</h1>
-      <p class="lead">Napravite upitnik, prikupite odgovore u integrisanu bazu i odmah dobijte analizu kao u naučnom radu: pouzdanost skala, model putanja, indirektne efekte i uska grla (NCA).</p>
+      <p class="lead">Napravite upitnik, prikupite odgovore u integrisanu bazu i odmah dobijte analizu zasnovanu na naučnoj metodologiji: pouzdanost skala, model putanja, indirektne efekte i uska grla (NCA).</p>
       <div class="row" style="margin-top:22px"><button class="pri" id="cTpl">Novo istraživanje iz šablona</button><button class="sec" id="cDemo">Pogledaj demo sa 650 odgovora</button><button id="cBlank">Prazno istraživanje</button></div>
       <div class="ticker"><span>Likertove skale</span><span>Prepoznavanje i prisećanje brendova</span><span>Bootstrap</span><span>NCA uska grla</span><span>R skripta za lavaan</span></div></div>
       <div>${heroArt}</div></div></section>
       <div class="flow">
-        <div class="st">${flowIcons[0]}<b>Napravite upitnik</b><span class="mute">Šablon modela iz rada o sponzorstvu ili sopstveni konstrukti i hipoteze.</span></div>
+        <div class="st">${flowIcons[0]}<b>Napravite upitnik</b><span class="mute">Gotov šablon modela efikasnosti sponzorstva ili sopstveni konstrukti i hipoteze.</span></div>
         <div class="st">${flowIcons[1]}<b>Prikupite odgovore</b><span class="mute">Link za ispitanike, prilagođen telefonu. Svaki odgovor odmah ide u bazu.</span></div>
         <div class="st">${flowIcons[2]}<b>Pročitajte nalaze</b><span class="mute">Ko pokreće stav, gde pucaju konverzije i šta je preduslov za nameru kupovine.</span></div>
       </div>
-      <p class="hint" style="margin-top:16px">Šablon sadrži konstrukte iz rada o sponzorstvu Tribalion OCR trke: uključenost, izloženost, uticaj influensera, prisustvo na mrežama, stav i namera kupovine, uz mere prepoznavanja i prisećanja. Sve se može menjati.</p>`;
+      <p class="hint" style="margin-top:16px">Šablon sadrži model efikasnosti sponzorstva sportskog događaja: uključenost, izloženost, uticaj influensera, prisustvo na mrežama, stav i namera kupovine, uz mere prepoznavanja i prisećanja. Sve se može menjati.</p>`;
     $("#cTpl").onclick = () => createStudy("template"); $("#cBlank").onclick = () => createStudy("blank"); $("#cDemo").onclick = () => createStudy("demo");
   }
 
@@ -373,7 +373,7 @@
       <button class="pri" id="run" ${ds.n < 10 ? "disabled" : ""}>${a ? "Ponovi analizu" : "Pokreni analizu"}</button></div></div></section>`;
     if (!a) { app.innerHTML = ctrl + (ds.n < 10 ? `<div class="card"><h3>Premalo podataka</h3><p>Za analizu je potrebno najmanje 10 potpunih odgovora. Možete napraviti demo istraživanje u kartici „Sva istraživanja“ da biste videli kako izgleda izveštaj.</p></div>` : `<div class="card"><h3>Šta se računa</h3><ul><li>Pouzdanost i konvergentna validnost skala: Cronbach α, kompozitna pouzdanost (CR) i prosečna izdvojena varijansa (AVE).</li><li>Model putanja: standardizovani koeficijenti (β), p-vrednosti i R² za svaki ishod.</li><li>Indirektni efekti sa bootstrap 95% intervalima poverenja.</li><li>Analiza nužnih uslova (NCA): veličina efekta d (CE-FDH i CR-FDH), permutacioni test i tabela uskih grla.</li><li>Pregled hipoteza i automatski zaključci.</li></ul></div>`); bindRun(); return; }
     const vn = c => M.varName(st, c);
-    const rel = `<div class="section"><h2>Pouzdanost i validnost skala</h2><p class="mute">Prag: α i CR ≥ 0,70; AVE ≥ 0,50. Opterećenja su iz prve glavne komponente svake skale, kao u radu.</p>
+    const rel = `<div class="section"><h2>Pouzdanost i validnost skala</h2><p class="mute">Prag: α i CR ≥ 0,70; AVE ≥ 0,50. Opterećenja su iz prve glavne komponente svake skale.</p>
       <div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Konstrukt</th><th class="num">Stavki</th><th class="num">α</th><th class="num">CR</th><th class="num">AVE</th><th>Ocena</th></tr></thead><tbody>
       ${a.reliability.map(r => { const ok = r.alpha >= 0.7 && r.cr >= 0.7 && r.ave >= 0.5; return `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td class="num">${r.k}</td><td class="num">${num(r.alpha)}</td><td class="num">${num(r.cr)}</td><td class="num">${num(r.ave)}</td><td>${r.k < 2 ? `<span class="pill n">jedna stavka</span>` : ok ? `<span class="pill ok">zadovoljava</span>` : `<span class="pill no">ispod praga</span>`}</td></tr>`; }).join("")}</tbody></table></div></div>`;
     let model = "";
@@ -429,7 +429,7 @@
     if (ind.length) out.push(`<b>Indirektni efekti</b>: ${ind.slice(0, 4).map(e => `${esc(lc(vn(e.from)))} → ${esc(lc(vn(e.to)))} (${num(e.effect)})`).join("; ")}.`);
     const weak = a.fit.coefs.filter(c => (c.from === "REC" || c.from === "RCL") && c.p >= 0.05 || ((c.from === "REC" || c.from === "RCL") && Math.abs(c.beta) < 0.1));
     if (weak.length) out.push(`<b>Usko grlo konverzije</b>: svest o sponzorima slabo se prevodi u stav (${weak.map(c => `${esc(c.from)} → ${esc(c.to)}: β = ${num(c.beta)}`).join(", ")}). Vidljivost sama po sebi ne gradi naklonost.`);
-    return `<div class="section"><h2>Zaključci</h2><p class="mute">Automatski generisani iz rezultata – proverite ih pre upotrebe u radu.</p><div class="card"><ul style="margin:0;padding-left:20px;display:grid;gap:10px">${out.map(t => `<li>${t}</li>`).join("")}</ul></div></div>`;
+    return `<div class="section"><h2>Zaključci</h2><p class="mute">Automatski generisani iz rezultata – proverite ih pre upotrebe u izveštaju.</p><div class="card"><ul style="margin:0;padding-left:20px;display:grid;gap:10px">${out.map(t => `<li>${t}</li>`).join("")}</ul></div></div>`;
   }
   // dijagram modela (slojevi po dubini)
   function drawDiagram() {
@@ -532,7 +532,7 @@ fitMeasures(fit, c("chisq", "df", "cfi", "tli", "rmsea", "srmr"))
 reliability(fit)                                  # alfa, omega (CR) i AVE
 parameterEstimates(fit, boot.ci.type = "perc", standardized = TRUE)
 
-# Skorovi latentnih varijabli za NCA (kao u radu)
+# Skorovi latentnih varijabli za NCA
 scores <- as.data.frame(lavPredict(fit))
 ${st.constructs.filter(c => c.items.length < 2).map(c => `scores$${c.code} <- podaci$score_${c.code}`).join("\n")}${st.awareness && st.awareness.enabled ? `\nscores$REC <- podaci$REC\nscores$RCL <- podaci$RCL` : ""}
 
@@ -541,7 +541,7 @@ ${nca}
   }
   function viewIzvoz() {
     const st = state.study, r = rScript(st);
-    app.innerHTML = `<section class="band"><h1>Izvoz podataka i skripti</h1><p class="mute" style="max-width:70ch">Za objavu u časopisu potvrdite model u AMOS-u ili R-u (lavaan): aplikacija računa model putanja na kompozitnim skorovima, a R skripta ispod pravi pun CB-SEM sa mernim modelom i NCA na latentnim skorovima, kao u radu.</p></section>
+    app.innerHTML = `<section class="band"><h1>Izvoz podataka i skripti</h1><p class="mute" style="max-width:70ch">Za konačnu potvrdu proverite model u AMOS-u ili R-u (lavaan): aplikacija računa model putanja na kompozitnim skorovima, a R skripta ispod pravi pun CB-SEM sa mernim modelom i NCA na latentnim skorovima.</p></section>
       <div class="grid g3">
         <div class="card"><h3>Sirovi podaci (CSV)</h3><p>Sve stavke, demografija, odgovori na prisećanje i prepoznavanje i izračunati skorovi. Otvara se u SPSS-u, Excelu i R-u.</p><button class="sec" id="xCsv">Preuzmi CSV</button></div>
         <div class="card"><h3>Definicija upitnika (JSON)</h3><p>Ceo upitnik sa konstruktima i hipotezama. Može se uvesti kao novo istraživanje.</p><div class="row"><button id="xJson">Preuzmi JSON</button><label class="btn" for="jsonIn">Uvezi JSON</label><input type="file" id="jsonIn" accept=".json,application/json" hidden></div></div>
