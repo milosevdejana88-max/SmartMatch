@@ -1,5 +1,5 @@
 global.Stats=require('../frontend/js/stats.js'); const M=require('../frontend/js/model.js'); const S=Stats;
-const st=M.sponsorshipTemplate(); const rs=M.demoResponses(st,650,2025); const ds=M.buildDataset(st,rs);
+const st=M.sponsorshipTemplate(); const rs=M.demoResponses(st,650,4242); const ds=M.buildDataset(st,rs);
 console.log('n',ds.n,'excluded',ds.excluded);
 for(const c of st.constructs){const r=S.reliability(c.items.map((_,i)=>ds.itemCols[c.code+'_'+(i+1)]));console.log(c.code,'α',r.alpha.toFixed(3),'CR',r.cr.toFixed(3),'AVE',r.ave.toFixed(3));}
 ['REC','RCL','TP'].forEach(v=>console.log(v,JSON.stringify(S.describe(ds.data[v]))));

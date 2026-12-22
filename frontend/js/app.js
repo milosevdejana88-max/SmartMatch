@@ -106,7 +106,7 @@
   // ---------- kreiranje istraživanja ----------
   async function createStudy(kind) {
     const st = kind === "blank" ? M.blankStudy() : M.sponsorshipTemplate();
-    if (kind === "demo") { st.name = "Demo: efikasnost sponzorstva (650 sintetičkih odgovora)"; st.demo = true; st.demoN = 650; st.demoSeed = 2025; st.status = "closed"; }
+    if (kind === "demo") { st.name = "Demo: efikasnost sponzorstva (650 sintetičkih odgovora)"; st.demo = true; st.demoN = 650; st.demoSeed = 4242; st.status = "closed"; }
     await state.store.saveStudy(st); state.studies = await state.store.listStudies(); await selectStudy(st.id); fillSelect();
     location.hash = kind === "demo" ? "#analiza" : "#upitnik"; if (location.hash === "#" + state.view) render();
     toast(kind === "demo" ? "Demo istraživanje je spremno – pokrenite analizu." : "Istraživanje je napravljeno.");

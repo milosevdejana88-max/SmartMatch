@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 main.init_db()
 c = TestClient(main.app)
 
-STUDY = {"id": "st-test", "name": "Test", "status": "open", "createdAt": "2026-01-01T00:00:00Z",
+STUDY = {"id": "st-test", "name": "Test", "status": "open",
          "scale": {"points": 5, "labels": ["1", "2", "3", "4", "5"]},
          "demographics": [{"id": "pol", "label": "Pol", "options": ["M", "Ž"]}],
          "constructs": [{"code": "A", "name": "A", "role": "predictor", "items": ["a1", "a2"]}],

@@ -171,7 +171,7 @@
 
   // ---------- demo podaci (sintetički, za isprobavanje) ----------
   function demoResponses(study, n, seed) {
-    const rand = Stats.rng(seed || 2025);
+    const rand = Stats.rng(seed || 4242);
     const gauss = () => { let u = 0, v = 0; while (!u) u = rand(); while (!v) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const pick = (arr, w) => { if (!w) return arr[Math.floor(rand() * arr.length)]; let r = rand() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < arr.length; i++) { r -= w[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
     const likert = v => Math.max(1, Math.min(study.scale.points, Math.round(v)));

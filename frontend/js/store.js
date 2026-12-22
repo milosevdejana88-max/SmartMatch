@@ -11,7 +11,7 @@
 
   function withDemo(study, stored) {
     if (!study || !study.demo) return stored;
-    return Model.demoResponses(study, study.demoN || 650, study.demoSeed || 2025).concat(stored);
+    return Model.demoResponses(study, study.demoN || 650, study.demoSeed || 4242).concat(stored);
   }
 
   // ---------------- REST (sopstveni server) ----------------
