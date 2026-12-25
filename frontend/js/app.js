@@ -606,16 +606,16 @@
     }
     secs.push(["Pouzdanost mernih skala", `<div class="scroll card" style="padding:0"><table class="stack"><thead><tr><th>Konstrukt</th><th class="num">α</th><th class="num">CR</th><th class="num">AVE</th><th>Ocena</th></tr></thead><tbody>${a.reliability.map(r => { const ok = r.alpha >= 0.7 && r.cr >= 0.7 && r.ave >= 0.5; return `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td class="num">${num(r.alpha)}</td><td class="num">${num(r.cr)}</td><td class="num">${num(r.ave)}</td><td>${r.k < 2 ? `<span class="pill n">jedna stavka</span>` : ok ? `<span class="pill ok">zadovoljava</span>` : `<span class="pill no">ispod praga</span>`}</td></tr>`; }).join("")}</tbody></table></div><p class="hint">Pragovi: α i CR ≥ 0,70; AVE ≥ 0,50.</p>`]);
     secs.push(["Metodologija", `<p>Podaci su prikupljeni onlajn upitnikom. ${a.qExcluded ? `Iz analize je isključeno ${a.qExcluded} nepouzdanih odgovora (prebrzo popunjavanje, isti odgovor na svim tvrdnjama ili netačan odgovor na kontrolno pitanje). ` : ""}Pouzdanost mernih skala proverena je Kronbahovom alfom, kompozitnom pouzdanošću (CR) i prosečnom izdvojenom varijansom (AVE). Model putanja procenjen je na kompozitnim skorovima (prosecima stavki); indirektni efekti testirani su bootstrap metodom (${a.indirect && a.indirect[0] ? a.indirect[0].B : state.settings.B} uzoraka), a nužni uslovi analizom nužnih uslova (NCA) sa permutacionim testom.</p>`]);
-    return `<article class="report"><header class="rhead"><div class="rbrand">Mnjenje <span>by SmartMatch</span></div><p class="rkick">Izveštaj o rezultatima istraživanja</p><h1>${esc(st.name)}</h1>${st.demo ? `<p class="rnote">Prikaz na sintetičkim demo podacima, radi ilustracije izveštaja.</p>` : ""}</header>
+    return `<article class="report"><header class="rhead"><div class="rbrand">Mnjenje <span>by Smart Match Solutions</span></div><p class="rkick">Izveštaj o rezultatima istraživanja</p><h1>${esc(st.name)}</h1>${st.demo ? `<p class="rnote">Prikaz na sintetičkim demo podacima, radi ilustracije izveštaja.</p>` : ""}</header>
       ${secs.map(([t, b], i) => `<section class="rsec"><h2><span>${i + 1}</span>${esc(t)}</h2>${b}</section>`).join("")}
-      <footer class="rfoot">Izveštaj je pripremljen u aplikaciji Mnjenje · SmartMatch</footer></article>`;
+      <footer class="rfoot">Izveštaj je pripremljen u aplikaciji Mnjenje · Smart Match Solutions</footer></article>`;
   }
   async function renderClient(token) {
     document.body.classList.remove("survey"); document.body.classList.add("client"); state.client = true;
     app.innerHTML = `<div class="card"><p class="mute" style="margin:0">Učitavanje izveštaja…</p></div>`;
     if (!state.store.getClientView) { app.innerHTML = `<div class="card"><h1>Link za klijenta nije dostupan</h1><p>Ovaj prikaz radi kada je aplikacija postavljena na server.</p></div>`; return; }
     try { const v = await state.store.getClientView(token); state.study = v.study; state.responses = v.responses; state.analysis = null; state.settings = { B: 1000, perms: 2000 }; }
-    catch (e) { app.innerHTML = `<div class="card"><h1>Link nije važeći</h1><p>Link za pregled rezultata nije važeći ili je ukinut. Obratite se agenciji SmartMatch.</p></div>`; return; }
+    catch (e) { app.innerHTML = `<div class="card"><h1>Link nije važeći</h1><p>Link za pregled rezultata nije važeći ili je ukinut. Obratite se agenciji Smart Match Solutions.</p></div>`; return; }
     viewIzvestaj(); window.scrollTo(0, 0);
   }
 
