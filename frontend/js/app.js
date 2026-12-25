@@ -293,7 +293,7 @@
     };
     $("#saveSt").onclick = save; $("#saveSt2").onclick = save;
     $("#copyLink").onclick = () => copy(state.store.surveyUrl(state.study.id));
-    if ($("#dlQr")) $("#dlQr").onclick = () => download(fileBase() + "-qr-kod.svg", qrSvg(state.store.surveyUrl(state.study.id), 600).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '), "image/svg+xml");
+    if ($("#dlQr")) $("#dlQr").onclick = () => download(fileBase() + "-qr-kod.svg", qrSvg(state.store.surveyUrl(state.study.id), 600), "image/svg+xml");
     $("#openSv").onclick = () => { location.hash = "#anketa-" + state.study.id; };
   }
 
